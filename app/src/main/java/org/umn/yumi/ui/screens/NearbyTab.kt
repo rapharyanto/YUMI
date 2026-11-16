@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -32,14 +33,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
 import org.umn.yumi.R
+import org.umn.yumi.data.model.Restaurant
+import org.umn.yumi.data.model.jarakDari
 import org.umn.yumi.ui.theme.*
 
 @Composable
 fun HomeNearby(
     selectedTab: String = "Nearby",
-    onTabSelected: (String) -> Unit = {}
+    onTabSelected: (String) -> Unit = {},
+    viewModel: NearbyViewModel = viewModel(),
 ) {
+    val uiState = viewModel.uiState
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -335,62 +343,108 @@ fun HomeNearby(
                 }
             }
 
-            val nearbyList = listOf(
-                Triple(R.drawable.kopi_kenangan_food, "Kopi Kenangan", "Kedai Kopi, Roti & Minuman"),
-                Triple(R.drawable.kwetiau_aho, "Kwetiau 28 AHo", "Restoran China"),
-                Triple(R.drawable.mekdi, "McDonald's", "Restoran Cepat Saji"),
-                Triple(R.drawable.podjok_nusantara, "Podjok Selera Nusantara", "Restoran Indonesia"),
-                Triple(R.drawable.warton, "Warton Gading Serpong", "Warung Tegal"),
-                Triple(R.drawable.five_monkeys, "Five Monkeys Burger", "Restoran Hamburger"),
-                Triple(R.drawable.bu_yudhi, "Kedai Sambal Cobek Bu Yudhi", "Ayam & Bebek, Aneka Sambal")
-            )
+            when (val state = uiState) {
+                is NearbyUiState.Loading -> item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = YumiRed)
+                    }
+                }
 
-            val nearbyDetailsList = listOf(
-                NearbyDetails(price = "Rp15.000 - Rp45.000 per orang", hours = "Buka 08.00 - 22.00", location = "Ruko Bolsena, Kabupaten Tangerang", distance = "±2.2 km", rating = "4.8", viewers = "15.4K", tags = listOf("Halal", "Kopi", "Roti", "Enak", "Nongkrong")),
-                NearbyDetails(price = "Rp50.000 - Rp75.000 per orang", hours = "Buka 09.00 - 23.00", location = "Summarecon Digital Center, Kabupaten Tangerang", distance = "±300 m", rating = "4.5", viewers = "1.2K", tags = listOf("Halal", "Kwetiau Sapi", "Nasi Goreng", "Enak", "Garansi")),
-                NearbyDetails(price = "Rp30.000 - Rp75.000 per orang", hours = "Buka 24 Jam", location = "Summarecon Digital Center, Kabupaten Tangerang", distance = "±300 m", rating = "4.7", viewers = "17.0K", tags = listOf("Halal", "Ayam Spicy", "Es Krim", "Burger", "Wi-Fi")),
-                NearbyDetails(price = "Rp25.000 - Rp50.000 per orang", hours = "Buka 10.00 - 22.00", location = "8N & 8M, Jl. Quantum Raya, Kabupaten Tangerang", distance = "±390 m", rating = "3.3", viewers = "1.3K", tags = listOf("Halal", "Rumahan", "Dekat Kampus", "Murah Meriah")),
-                NearbyDetails(price = "Rp25.000 - Rp50.000 per orang", hours = "Buka 09.00 - 17.00", location = "Ruko Newton Barat, Kabupaten Tangerang", distance = "±450 m", rating = "3.5", viewers = "2.4K", tags = listOf("Halal", "Prasmanan", "Porsi Mantap", "Murah Meriah")),
-                NearbyDetails(price = "Rp75.000 - Rp100.000 per orang", hours = "Buka 10.00 - 21.00", location = "Bez Walk South Wing, Kabupaten Tangerang", distance = "±742 km", rating = "4.2", viewers = "5.6K", tags = listOf("Halal", "Burger", "Daging Juicy", "Aesthetic")),
-                NearbyDetails(price = "Rp20.000 - Rp50.000 per orang", hours = "Buka 10.00 - 19.30", location = "Medang, Pagedangan, Kabupaten Tangerang", distance = "±1.1 km", rating = "4.0", viewers = "10.2K", tags = listOf("Halal", "Pedas", "Ayam Penyet", "Murah", "Ramai"))
-            )
-
-            nearbyList.forEachIndexed { index, item ->
-                val details = nearbyDetailsList[index]
-                item {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        NearbyRestaurantCardItem(
-                            imageRes = item.first,
-                            title = item.second,
-                            category = item.third,
-                            price = details.price,
-                            hours = details.hours,
-                            location = details.location,
-                            distance = details.distance,
-                            rating = details.rating,
-                            viewers = details.viewers,
-                            tags = details.tags
+                is NearbyUiState.Error -> {
+                    item {
+                        ErrorBanner(
+                            message = state.message,
+                            onRetry = viewModel::refresh,
                         )
                     }
+                    items(state.fallback) { resto ->
+                        RestoCardBox(resto)
+                    }
+                }
+
+                is NearbyUiState.Success -> items(state.restos) { resto ->
+                    RestoCardBox(resto)
                 }
             }
         }
     }
 }
 
-data class NearbyDetails(
-    val price: String,
-    val hours: String,
-    val location: String,
-    val distance: String,
-    val rating: String,
-    val viewers: String,
-    val tags: List<String>
-)
+/**
+ * Satu kartu resto. Dipakai untuk data dari Supabase maupun data cadangan
+ * offline, jadi tampilannya identik di kedua kasus.
+ */
+@Composable
+private fun RestoCardBox(resto: Restaurant) {
+    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+        NearbyRestaurantCardItem(
+            // URL dari Storage menang; kalau belum diupload, jatuh ke
+            // drawable lokal berdasarkan nama supaya foto tetap muncul.
+            imageModel = resto.imageUrl
+                ?: resto.localImageRes
+                ?: LocalRestoImages.forName(resto.name),
+            title = resto.name,
+            category = resto.category,
+            price = resto.priceRange,
+            hours = resto.openingHours,
+            location = resto.location,
+            distance = resto.jarakDari(),
+            rating = resto.ratingText,
+            viewers = resto.viewersText,
+            tags = resto.tags,
+        )
+    }
+}
+
+/**
+ * Muncul hanya kalau fetch ke Supabase gagal. Daftar di bawahnya tetap
+ * terisi data cadangan lokal, jadi layar tidak kosong saat presentasi.
+ */
+@Composable
+private fun ErrorBanner(message: String, onRetry: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xfffdeceb),
+        border = BorderStroke(1.dp, Color(0xfff3c9c4)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = "Gagal memuat dari Supabase",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xffae3115)
+            )
+            Text(
+                text = "Menampilkan data cadangan lokal. $message",
+                fontSize = 11.sp,
+                color = Color(0xff8a4034),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "Coba lagi",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = YumiRed,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .clickable { onRetry() }
+            )
+        }
+    }
+}
 
 @Composable
 fun NearbyRestaurantCardItem(
-    imageRes: Int,
+    imageModel: Any?,
     title: String,
     category: String,
     price: String,
@@ -412,13 +466,16 @@ fun NearbyRestaurantCardItem(
                 .fillMaxWidth()
                 .wrapContentHeight()
         ) {
-            Image(
-                painter = painterResource(id = imageRes),
+            AsyncImage(
+                model = imageModel,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
+                placeholder = painterResource(id = R.drawable.logo_yumi_transparant),
+                error = painterResource(id = R.drawable.logo_yumi_transparant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(160.dp)
+                    .background(Color(0xffede6d5))
             )
 
             Column(

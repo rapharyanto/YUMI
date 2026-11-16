@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,10 +22,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import org.umn.yumi.ui.screens.ComingSoonScreen
 import org.umn.yumi.ui.screens.CreateAccountScreen
+import org.umn.yumi.ui.screens.ExploreScreen
 import org.umn.yumi.ui.screens.ForgotPasswordScreen
+import org.umn.yumi.ui.screens.LayarDenganBottomNav
 import org.umn.yumi.ui.screens.LoginScreen
 import org.umn.yumi.ui.screens.OpeningScreen
+import org.umn.yumi.ui.screens.ProfileScreen
 import org.umn.yumi.ui.screens.homepage.HomeForYou
 import org.umn.yumi.ui.screens.homepage.HomeNearby
 import org.umn.yumi.ui.theme.YumiTheme
@@ -46,6 +51,21 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppNavigation() {
     val navController = rememberNavController()
+
+    // Perpindahan antar destinasi bottom navigation.
+    //
+    // "home" dipakai sebagai anchor popUpTo supaya menekan tab berkali-kali
+    // tidak menumpuk backstack; tanpa ini tiap tap menambah satu entri dan
+    // tombol back harus ditekan sekali per tab yang pernah dibuka.
+    // launchSingleTop mencegah dua salinan layar yang sama ditumpuk,
+    // saveState/restoreState mempertahankan posisi scroll tiap tab.
+    val pindahKe: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo("home") { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -106,29 +126,83 @@ fun AppNavigation() {
             )
         }
 
-        // 5. Halaman Utama (HomeForYou)
+        // 5. Halaman Utama (For You / Nearby) + bottom navigation
         composable("home") {
             // State untuk menyimpan tab yang sedang aktif ("For You" atau "Nearby")
             var selectedTab by remember { mutableStateOf("For You") }
 
-            if (selectedTab == "Nearby") {
-                HomeNearby(
-                    selectedTab = selectedTab,
-                    onTabSelected = { newTab ->
-                        selectedTab = newTab
+            LayarDenganBottomNav(
+                menuAktif = "beranda",
+                onPilihRoute = pindahKe,
+            ) { padding ->
+                Box(modifier = Modifier.padding(padding)) {
+                    if (selectedTab == "Nearby") {
+                        HomeNearby(
+                            selectedTab = selectedTab,
+                            onTabSelected = { newTab ->
+                                selectedTab = newTab
+                            }
+                        )
+                    } else {
+                        HomeForYou(
+                            selectedTab = selectedTab,
+                            onTabSelected = { newTab ->
+                                selectedTab = newTab
+                            }
+                        )
                     }
-                )
-            } else {
-                HomeForYou(
-                    selectedTab = selectedTab,
-                    onTabSelected = { newTab ->
-                        selectedTab = newTab
-                    }
-                )
+                }
             }
         }
 
-        // 6. Halaman Detail Makanan (Pengiriman Argument)
+        // 6. Jelajah -- ExploreScreen sudah punya Scaffold + BottomNavigationBar
+        composable("explore") {
+            ExploreScreen(onNavigate = pindahKe)
+        }
+
+        // 7. Profil
+        composable("profile") {
+            LayarDenganBottomNav(
+                menuAktif = "profil",
+                onPilihRoute = pindahKe,
+            ) { padding ->
+                ProfileScreen(modifier = Modifier.padding(padding))
+            }
+        }
+
+        // 8. Peta -- fitur belum dibangun (rencana: Google Maps API)
+        composable("map") {
+            LayarDenganBottomNav(
+                menuAktif = "peta",
+                onPilihRoute = pindahKe,
+            ) { padding ->
+                Box(modifier = Modifier.padding(padding)) {
+                    ComingSoonScreen(
+                        judul = "Peta Kuliner",
+                        penjelasan = "Melihat resto di sekitar kamu lewat peta nyata.\n" +
+                            "Fitur ini menunggu integrasi Google Maps API.",
+                    )
+                }
+            }
+        }
+
+        // 9. Voice AI -- fitur belum dibangun (rencana: Gemini API)
+        composable("voice") {
+            LayarDenganBottomNav(
+                menuAktif = "voice_ai",
+                onPilihRoute = pindahKe,
+            ) { padding ->
+                Box(modifier = Modifier.padding(padding)) {
+                    ComingSoonScreen(
+                        judul = "Voice Assistant",
+                        penjelasan = "Minta rekomendasi makanan pakai suara.\n" +
+                            "Fitur ini menunggu integrasi Gemini API.",
+                    )
+                }
+            }
+        }
+
+        // 10. Halaman Detail Makanan (Pengiriman Argument)
         composable(
             route = "detail/{foodId}",
             arguments = listOf(
