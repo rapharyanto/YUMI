@@ -1,4 +1,4 @@
-package org.umn.yumi.ui.screens.homepage
+package org.umn.yumi.ui.viewmodel
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +41,7 @@ class NearbyViewModel : ViewModel() {
             } catch (e: Exception) {
                 NearbyUiState.Error(
                     message = e.message ?: e.javaClass.simpleName,
-                    fallback = DummyRestaurants.fallback,
+                    fallback = repository.getFallbackRestaurants(),
                 )
             }
         }

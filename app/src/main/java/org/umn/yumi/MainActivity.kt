@@ -22,6 +22,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.ui.viewmodel.MainViewModel
 import org.umn.yumi.ui.screens.ComingSoonScreen
 import org.umn.yumi.ui.screens.CreateAccountScreen
 import org.umn.yumi.ui.screens.ExploreScreen
@@ -49,7 +51,9 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppNavigation() {
+fun AppNavigation(
+    viewModel: MainViewModel = viewModel(),
+) {
     val navController = rememberNavController()
 
     // Perpindahan antar destinasi bottom navigation.
@@ -129,7 +133,7 @@ fun AppNavigation() {
         // 5. Halaman Utama (For You / Nearby) + bottom navigation
         composable("home") {
             // State untuk menyimpan tab yang sedang aktif ("For You" atau "Nearby")
-            var selectedTab by remember { mutableStateOf("For You") }
+            var selectedTab by viewModel::selectedTab
 
             LayarDenganBottomNav(
                 menuAktif = "beranda",

@@ -33,6 +33,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import org.umn.yumi.R
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.data.model.TransportMode
+import org.umn.yumi.ui.viewmodel.MapLocationViewModel
 
 
 private val PrimaryColor = Color(0xFFAE3115)
@@ -47,36 +50,23 @@ private val OnSurfaceVariant = Color(0xFF59413C)
 private val OnSurfaceText = Color(0xFF1C1A28)
 private val TertiaryContainer = Color(0xFFD78900)
 
-enum class TransportMode { WALK, MOTOR, CAR }
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapLocationScreen(
     onNavigateBack: () -> Unit = {},
-    onOpenGoogleMaps: () -> Unit = {}
+    onOpenGoogleMaps: () -> Unit = {},
+    viewModel: MapLocationViewModel = viewModel(),
 ) {
-    var selectedMode by remember { mutableStateOf(TransportMode.WALK) }
-    var isNavigating by remember { mutableStateOf(false) }
-    var isSoundOn by remember { mutableStateOf(true) }
-    var showArrivalModal by remember { mutableStateOf(false) }
+    var selectedMode by viewModel::selectedMode
+    var isNavigating by viewModel::isNavigating
+    var isSoundOn by viewModel::isSoundOn
+    var showArrivalModal by viewModel::showArrivalModal
 
-    val etaDisplay = when (selectedMode) {
-        TransportMode.WALK -> "450 meter • 5 menit"
-        TransportMode.MOTOR -> "850 meter • 2 menit"
-        TransportMode.CAR -> "1.1 km • 4 menit"
-    }
-
-    val navStepText = when (selectedMode) {
-        TransportMode.WALK -> "Belok Kanan di Jl. Suryo no. 12"
-        TransportMode.MOTOR -> "Putar Balik di U-Turn Senopati"
-        TransportMode.CAR -> "Ambil Lajur Kanan ke Jl. Senopati"
-    }
-
-    val navStepDist = when (selectedMode) {
-        TransportMode.WALK -> "120 meter lagi • lalu lurus 250m"
-        TransportMode.MOTOR -> "200 meter lagi • Estimasi 2 menit"
-        TransportMode.CAR -> "400 meter lagi • Parkir valas tersedia"
-    }
+    val etaDisplay = viewModel.etaDisplay
+    val navStepText = viewModel.navStepText
+    val navStepDist = viewModel.navStepDist
 
     Scaffold(
         topBar = {

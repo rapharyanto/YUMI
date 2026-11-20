@@ -28,10 +28,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +39,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.umn.yumi.R
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.data.model.RestoDetailData
+import org.umn.yumi.ui.viewmodel.DetailViewModel
 
 private val RestoRed = Color(0xFFA51C1C)
 private val RestoDarkRed = Color(0xFF7D1515)
@@ -55,82 +54,17 @@ private val RestoGreenText = Color(0xFF34734B)
 private val RestoWhite = Color(0xFFFFFFFF)
 private val RestoSoftRed = Color(0xFFF8E8E1)
 
-private data class RestoDetailData(
-    val name: String,
-    val category: String,
-    val image: Int,
-    val location: String,
-    val rating: String,
-    val priceRange: String,
-    val distance: String,
-    val openingHours: String,
-    val menuName: String,
-    val menuDescription: String,
-    val menuPrice: String,
-    val review: String,
-    val reviewCount: String
-)
 
-private fun getRestoData(restoName: String): RestoDetailData {
-    return when {
-        restoName.contains("kenangan", ignoreCase = true) -> RestoDetailData(
-            name = "Kopi Kenangan",
-            category = "Kopi, Roti & Minuman",
-            image = R.drawable.kopi_kenangan_food,
-            location = "Jakarta Selatan",
-            rating = "4.8",
-            priceRange = "Rp15.000–45.000/orang",
-            distance = "Dekat dari lokasimu",
-            openingHours = "Setiap hari • 08.00–22.00",
-            menuName = "Kopi Susu Gula Aren",
-            menuDescription = "Kopi susu creamy dengan perpaduan gula aren yang pas.",
-            menuPrice = "Rp22.000",
-            review = "Kopi susunya creamy dan rasa gula arennya pas. Cocok untuk teman nugas!",
-            reviewCount = "1.250"
-        )
-
-        restoName.contains("nako", ignoreCase = true) -> RestoDetailData(
-            name = "Kopi Nako",
-            category = "Kopi, Roti & Camilan",
-            image = R.drawable.kopi_nako_food,
-            location = "Jakarta Selatan",
-            rating = "4.7",
-            priceRange = "Rp20.000–50.000/orang",
-            distance = "Dekat dari lokasimu",
-            openingHours = "Setiap hari • 09.00–22.00",
-            menuName = "Es Kopi Nako",
-            menuDescription = "Kopi dingin yang menyegarkan, cocok ditemani roti panggang.",
-            menuPrice = "Rp23.000",
-            review = "Kopinya menyegarkan dan tempatnya nyaman buat ngobrol bareng teman.",
-            reviewCount = "980"
-        )
-
-        else -> RestoDetailData(
-            name = "Bakso Solo Samrat",
-            category = "Bakso, Aneka Es & Masakan Jawa",
-            image = R.drawable.bakso_food,
-            location = "Tebet Barat, Jakarta Selatan",
-            rating = "4.9",
-            priceRange = "Rp25.000–60.000/orang",
-            distance = "450 m dari lokasimu",
-            openingHours = "Setiap hari • 10.00–22.00",
-            menuName = "Bakso Urat Granat Jumbo",
-            menuDescription = "Bakso urat sapi dengan tekstur padat dan cita rasa gurih pedas.",
-            menuPrice = "Rp35.000",
-            review = "Kuah kaldunya gurih banget, baksonya empuk dan porsinya memuaskan!",
-            reviewCount = "2.180"
-        )
-    }
-}
 
 @Composable
 fun DetailRestoScreen(
     restoName: String = "Bakso Solo Samrat",
     onBack: () -> Unit = {},
-    onNavigate: (String) -> Unit = {}
+    onNavigate: (String) -> Unit = {},
+    viewModel: DetailViewModel = viewModel(),
 ) {
-    var selectedTab by remember { mutableStateOf("Menu Populer") }
-    val resto = remember(restoName) { getRestoData(restoName) }
+    var selectedTab by viewModel::selectedTab
+    val resto = viewModel.getRestoData(restoName)
 
     Scaffold(
         containerColor = RestoCream,
@@ -563,11 +497,7 @@ fun DetailRestoScreen(
                         .padding(5.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf(
-                        "Menu Populer",
-                        "Review & Foto",
-                        "Info Lengkap"
-                    ).forEach { tab ->
+                    viewModel.tabs.forEach { tab ->
                         val selected = selectedTab == tab
 
                         Surface(

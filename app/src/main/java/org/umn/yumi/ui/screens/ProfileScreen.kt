@@ -48,16 +48,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.data.model.*
+import org.umn.yumi.ui.viewmodel.ProfileViewModel
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -79,83 +78,23 @@ private val PfInk = Color(0xFF222222)
 private val PfMuted = Color(0xFF777777)
 private val PfCard = Color.White
 
-enum class Kategori { KOPI_WFH, MAKAN_MALAM }
 
-data class Resto(
-    val nama: String,
-    val lokasi: String,
-    val kategori: Kategori,
-    val tag: String,
-    val rating: String,
-    val info: String,
-    val aksi: String,
-    val aksiIcon: ImageVector,
-    val foto: String? = null
-)
-
-data class Kunjungan(
-    val nama: String,
-    val tanggal: String,
-    val catatan: String,
-    val bintang: Int,
-    val sudahReview: Boolean
-)
-
-
-private val daftarTersimpan = listOf(
-    Resto("Bakso Solo Samrat", "Senopati, Jakarta Selatan", Kategori.MAKAN_MALAM, "Tersimpan 2 hari lalu",
-        "4.8", "Buka sekarang • 2.1 km", "Buka Maps", Icons.Outlined.Explore,
-        foto = "foto_bakso_solo_samrat"),
-
-    Resto("Kopi Kenangan Bolsena", "Ruko Bolsena, Blok B No. 18 & 19, Gading Serpong", Kategori.KOPI_WFH, "Tempat WFH Favorit ☕",
-        "4.8", "Banyak colokan & Wi-Fi cepat", "Menu", Icons.Outlined.MenuBook,
-        foto = "kopi_kenangan"),
-
-    Resto("Sei Sapi Aroma Asap", "Gandaria, Kebayoran Baru", Kategori.MAKAN_MALAM, "Must try weekend 🔥",
-        "4.9", "Diskon 20% NyamPay", "Koleksi", Icons.Outlined.BookmarkAdd,
-        foto = "sei_sapi"),
-
-    Resto("Burger Beef Chese Cremini", "Ruko Melody, Blok B No.030", Kategori.KOPI_WFH, "Manual brew juara",
-        "4.9", "Buka sampai 21.00", "Menu", Icons.Outlined.MenuBook,
-        foto = "cremini"),
-
-    Resto("Lekker dan Kopi Bojong Nangka", "Ruko Dasana Indah Blok RT.1 No. 10, Bojong Nangka, Kab. Tangerang", Kategori.MAKAN_MALAM, "Sambalnya nampol 🌶️",
-        "4.8", "Buka sekarang • 4.3 km", "Buka Maps", Icons.Outlined.Explore,
-        foto = "nasigoreng"),
-
-    Resto("Fore Coffee", "Eastvara Mall, Jl. BSD Boulevard Utara, Cijantra", Kategori.KOPI_WFH, "Sepi & nyaman",
-        "4.9", "Colokan banyak, AC dingin", "Menu", Icons.Outlined.MenuBook,
-        foto = "fore"),
-
-    Resto("STUCAF (Student Cafe & Billiard)", "Ruko Alloggio Timur Jl. Alloggio Raya No. 1 & 2, Medang", Kategori.MAKAN_MALAM, "Cocok buat larut malam",
-        "4.5", "Buka 09.00 – 02.00", "Buka Maps", Icons.Outlined.Explore,
-        foto = "stucaf")
-)
-
-private val daftarRiwayat = listOf(
-    Kunjungan("Bakso Solo Samrat", "18 Okt 2026", "Kuahnya gurih, baksonya besar. Wajib balik lagi!", 5, true),
-    Kunjungan("Lekker dan kopi Bojong Nangka", "19 Okt 2026", "Ngerjain tugas 3 jam, wifinya stabil.", 4, true),
-    Kunjungan("Ayam bu Yudhi", "11 Okt 2026", "Sambal terasinya juara, pedasnya pas.", 5, true),
-    Kunjungan("Kopi Kenangan Bolsena", "7 Okt 2026", "Ramai saat jam makan siang.", 4, false),
-    Kunjungan("Sei Sapi Aroma Asap", "2 Okt 2026", "Dagingnya empuk, porsi lumayan.", 5, true)
-)
-
-private val namaFilter = listOf("Semua", "Kopi & WFH", "Makan Malam Enak")
 
 
 @Composable
 fun ProfileScreen(
     modifier: Modifier = Modifier,
-    fotoProfil: String? = "foto_profil"
+    fotoProfil: String? = "foto_profil",
+    viewModel: ProfileViewModel = viewModel(),
 ) {
 
-    var tabAktif by rememberSaveable { mutableStateOf(0) }
-    var filterAktif by rememberSaveable { mutableStateOf(0) }
+    var tabAktif by viewModel::tabAktif
+    var filterAktif by viewModel::filterAktif
 
-    var tampilPencapaian by rememberSaveable { mutableStateOf(false) }
-    var tampilNotif by rememberSaveable { mutableStateOf(false) }
-    var tampilSetelan by rememberSaveable { mutableStateOf(false) }
-    var adaNotifBaru by rememberSaveable { mutableStateOf(true) }
+    var tampilPencapaian by viewModel::tampilPencapaian
+    var tampilNotif by viewModel::tampilNotif
+    var tampilSetelan by viewModel::tampilSetelan
+    var adaNotifBaru by viewModel::adaNotifBaru
 
 
     val context = LocalContext.current
@@ -167,16 +106,11 @@ fun ProfileScreen(
         context.startActivity(Intent.createChooser(intent, "Bagikan profil"))
     }
 
-    val tersimpanTampil = when (filterAktif) {
-        1 -> daftarTersimpan.filter { it.kategori == Kategori.KOPI_WFH }
-        2 -> daftarTersimpan.filter { it.kategori == Kategori.MAKAN_MALAM }
-        else -> daftarTersimpan
-    }
-    val jumlahFilter = listOf(
-        daftarTersimpan.size,
-        daftarTersimpan.count { it.kategori == Kategori.KOPI_WFH },
-        daftarTersimpan.count { it.kategori == Kategori.MAKAN_MALAM }
-    )
+    val daftarTersimpan = viewModel.daftarTersimpan
+    val daftarRiwayat = viewModel.daftarRiwayat
+    val namaFilter = viewModel.namaFilter
+    val tersimpanTampil = viewModel.tersimpanTampil
+    val jumlahFilter = viewModel.jumlahFilter
 
     Box(modifier.fillMaxSize()) {
         Scaffold(
@@ -230,9 +164,9 @@ fun ProfileScreen(
         }
 
 
-        if (tampilPencapaian) SheetPencapaian(onTutup = { tampilPencapaian = false })
-        if (tampilNotif) SheetNotifikasi(onTutup = { tampilNotif = false })
-        if (tampilSetelan) SheetSetelan(onTutup = { tampilSetelan = false })
+        if (tampilPencapaian) SheetPencapaian(viewModel.daftarPencapaian, onTutup = { tampilPencapaian = false })
+        if (tampilNotif) SheetNotifikasi(viewModel.daftarNotif, onTutup = { tampilNotif = false })
+        if (tampilSetelan) SheetSetelan(viewModel, onTutup = { tampilSetelan = false })
     }
 }
 
@@ -515,22 +449,7 @@ private fun KartuPutih(konten: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-data class Pencapaian(
-    val judul: String, val sub: String, val icon: ImageVector,
-    val bg: Color, val tint: Color, val terbuka: Boolean
-)
 
-private val daftarPencapaian = listOf(
-    Pencapaian("Master Sambal", "Tier Emas", Icons.Filled.LocalFireDepartment, PfKrim, PfOranyeMerah, true),
-    Pencapaian("Coffee Hunter", "24 kafe dikunjungi", Icons.Filled.Coffee, PfKrim, PfOranye, true),
-    Pencapaian("Reviewer Jujur", "Top 5% reviewer", Icons.Filled.Verified, PfKrim, PfMerah, true),
-    Pencapaian("Kolektor Resto", "26 resto tersimpan", Icons.Filled.Bookmark, PfKrim, PfMerah, true),
-    Pencapaian("Penjelajah Malam", "10 resto makan malam", Icons.Outlined.Explore, PfKrim, PfOranye, true),
-    Pencapaian("Influencer Mini", "3.4k pembaca", Icons.Filled.Star, PfKrim, PfEmas, true),
-    Pencapaian("Raja Bakso", "Kunjungi 10 resto bakso (6/10)", Icons.Outlined.Place, Color(0xFFEDEDED), Color(0xFF9E9E9E), false),
-    Pencapaian("Pemburu Diskon", "Pakai 10 promo (4/10)", Icons.Filled.EmojiEvents, Color(0xFFEDEDED), Color(0xFF9E9E9E), false),
-    Pencapaian("Foto Juara", "Unggah 20 foto makanan (8/20)", Icons.Filled.Person, Color(0xFFEDEDED), Color(0xFF9E9E9E), false)
-)
 
 
 @Composable
@@ -565,10 +484,10 @@ fun DialogKartu(judul: String, onTutup: () -> Unit, konten: @Composable ColumnSc
 }
 
 @Composable
-fun SheetPencapaian(onTutup: () -> Unit) {
+fun SheetPencapaian(daftar: List<Pencapaian>, onTutup: () -> Unit) {
     DialogKartu("Semua Pencapaian (9)", onTutup) {
         Text("6 terbuka • 3 masih terkunci", fontSize = 12.sp, color = PfMuted)
-        daftarPencapaian.forEach { p ->
+        daftar.forEach { p ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PfBg).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -587,19 +506,12 @@ fun SheetPencapaian(onTutup: () -> Unit) {
     }
 }
 
-data class Notif(val judul: String, val isi: String, val waktu: String)
 
-private val daftarNotif = listOf(
-    Notif("Review kamu disukai", "Rina dan 12 orang lain menyukai review Bakso Solo Samrat.", "5 menit lalu"),
-    Notif("Pembaca baru", "Dimas mulai mengikuti profil kulinermu.", "1 jam lalu"),
-    Notif("Diskon untukmu", "Sei Sapi Aroma Asap: diskon 20% pakai NyamPay.", "Kemarin"),
-    Notif("Pencapaian hampir terbuka", "4 promo lagi untuk membuka Pemburu Diskon.", "2 hari lalu")
-)
 
 @Composable
-fun SheetNotifikasi(onTutup: () -> Unit) {
+fun SheetNotifikasi(daftar: List<Notif>, onTutup: () -> Unit) {
     DialogKartu("Notifikasi", onTutup) {
-        daftarNotif.forEach { n ->
+        daftar.forEach { n ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PfBg).padding(12.dp),
                 verticalAlignment = Alignment.Top
@@ -620,10 +532,10 @@ fun SheetNotifikasi(onTutup: () -> Unit) {
 }
 
 @Composable
-fun SheetSetelan(onTutup: () -> Unit) {
-    var notifAktif by rememberSaveable { mutableStateOf(true) }
-    var lokasiOtomatis by rememberSaveable { mutableStateOf(true) }
-    var profilPublik by rememberSaveable { mutableStateOf(true) }
+fun SheetSetelan(viewModel: ProfileViewModel, onTutup: () -> Unit) {
+    var notifAktif by viewModel::notifAktif
+    var lokasiOtomatis by viewModel::lokasiOtomatis
+    var profilPublik by viewModel::profilPublik
 
     DialogKartu("Pengaturan", onTutup) {
         BarisSwitch("Notifikasi", "Terima kabar review dan promo", notifAktif) { notifAktif = it }

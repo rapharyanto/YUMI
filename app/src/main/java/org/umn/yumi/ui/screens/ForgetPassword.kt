@@ -26,7 +26,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.auth.FirebaseAuth
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.ui.viewmodel.ForgotPasswordViewModel
 import org.umn.yumi.ui.theme.YumiTheme
 
 private val BgSurface = Color(0xFFFDF8FF)
@@ -44,12 +45,13 @@ private val SuccessContainer = Color(0xFFD2E8D4)
 @Composable
 fun ForgotPasswordScreen(
     onBackToLoginClick: () -> Unit,
-    isDark: Boolean = isSystemInDarkTheme()
+    isDark: Boolean = isSystemInDarkTheme(),
+    viewModel: ForgotPasswordViewModel = viewModel(),
 ) {
-    var email by remember { mutableStateOf("") }
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
-    var isSuccess by remember { mutableStateOf(false) }
+    var email by viewModel::email
+    var isLoading by viewModel::isLoading
+    var errorMessage by viewModel::errorMessage
+    var isSuccess by viewModel::isSuccess
     val bgSurface = if (isDark) Color(0xFF121212) else Color(0xFFFDF8FF)
     val textDark = if (isDark) Color(0xFFE6E1E5) else Color(0xFF1C1A28)
     val textVariant = if (isDark) Color(0xFFCAC4D0) else Color(0xFF59413C)
@@ -234,27 +236,7 @@ fun ForgotPasswordScreen(
 
             // Tombol Kirim Email Reset
             Button(
-                onClick = {
-                    if (email.isBlank()) {
-                        errorMessage = "Mohon masukkan alamat email kamu."
-                        return@Button
-                    }
-
-                    isLoading = true
-                    errorMessage = ""
-                    isSuccess = false
-
-                    // PERINTAH UTAMA FIREBASE UNTUK RESET PASSWORD
-                    FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim())
-                        .addOnSuccessListener {
-                            isLoading = false
-                            isSuccess = true
-                        }
-                        .addOnFailureListener { exception ->
-                            isLoading = false
-                            errorMessage = exception.localizedMessage ?: "Gagal mengirim email reset password."
-                        }
-                },
+                onClick = { viewModel.onSubmitClick() },
                 enabled = !isLoading,
                 modifier = Modifier
                     .fillMaxWidth()

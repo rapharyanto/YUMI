@@ -30,10 +30,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +42,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.umn.yumi.R
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.data.model.ExploreReview
+import org.umn.yumi.ui.viewmodel.ExploreViewModel
 import androidx.compose.foundation.border
 import org.umn.yumi.ui.components.BottomNavigationBar
 import org.umn.yumi.ui.theme.YumiCream
@@ -69,78 +68,19 @@ private val ExploreGreenText = Color(0xFF47734D)
 private val ExploreSoftGold = Color(0xFFFFEBCB)
 private val ExploreGoldText = Color(0xFF8B5B17)
 
-private data class ExploreReview(
-    val name: String,
-    val badge: String,
-    val level: String,
-    val place: String,
-    val taste: String,
-    val atmosphere: String,
-    val price: String,
-    val description: String,
-    val image: Int,
-    val avatar: Int,
-    val restoName: String
-)
+
 
 @Composable
 fun ExploreScreen(
-    onNavigate: (String) -> Unit = {}
+    onNavigate: (String) -> Unit = {},
+    viewModel: ExploreViewModel = viewModel(),
 ) {
-    var query by remember { mutableStateOf("") }
-    var selectedFilter by remember { mutableStateOf("Terbaru") }
+    var query by viewModel::query
+    var selectedFilter by viewModel::selectedFilter
 
-    val reviews = remember {
-        listOf(
-            ExploreReview(
-                name = "Sarah A.",
-                badge = "Top Foodie Jakarta",
-                level = "Level 6 Epicure",
-                place = "Bakso Solo Samrat, Senopati",
-                taste = "9.8/10",
-                atmosphere = "8.5/10",
-                price = "Nilai Uang",
-                description = "Kuah kaldunya rich banget, sumsumnya gurih parah! Sambalnya wajib coba, pedas nagih. Jangan lupa pesan es kelapa mudanya!",
-                image = R.drawable.bakso_food,
-                avatar = R.drawable.avatar_sarah,
-                restoName = "Bakso Solo Samrat"
-            ),
-            ExploreReview(
-                name = "Dinda P.",
-                badge = "Coffee Hunter",
-                level = "Level 4 Explorer",
-                place = "Kopi Kenangan, Jakarta Selatan",
-                taste = "9.2/10",
-                atmosphere = "8.7/10",
-                price = "Worth It",
-                description = "Kopi susunya creamy dengan rasa gula aren yang pas. Roti cokelatnya cocok banget buat teman nugas atau nongkrong sore!",
-                image = R.drawable.kopi_kenangan_food,
-                avatar = R.drawable.avatar_sarah,
-                restoName = "Kopi Kenangan"
-            ),
-            ExploreReview(
-                name = "Raka M.",
-                badge = "Cafe Explorer",
-                level = "Level 5 Explorer",
-                place = "Kopi Nako, Jakarta Selatan",
-                taste = "9.0/10",
-                atmosphere = "9.1/10",
-                price = "Worth It",
-                description = "Kopi dinginnya menyegarkan dan roti panggangnya cocok buat camilan. Tempatnya nyaman buat ngobrol santai bareng teman!",
-                image = R.drawable.kopi_nako_food,
-                avatar = R.drawable.avatar_sarah,
-                restoName = "Kopi Nako"
-            )
-        )
-    }
+    val reviews = viewModel.reviews
 
-    val visibleReviews = reviews.filter {
-        query.isBlank() ||
-                it.name.contains(query, ignoreCase = true) ||
-                it.place.contains(query, ignoreCase = true) ||
-                it.description.contains(query, ignoreCase = true) ||
-                it.restoName.contains(query, ignoreCase = true)
-    }
+    val visibleReviews = viewModel.visibleReviews
 
     Scaffold(
         containerColor = ExploreBackground,
@@ -284,12 +224,7 @@ fun ExploreScreen(
                 ) {
                     Spacer(Modifier.width(12.dp))
 
-                    listOf(
-                        "Terbaru",
-                        "Foto Terbaik",
-                        "Paling Viral",
-                        "Rekomendasi"
-                    ).forEach { filter ->
+                    viewModel.filters.forEach { filter ->
                         ExploreFilterChip(
                             label = filter,
                             selected = selectedFilter == filter,

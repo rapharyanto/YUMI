@@ -1,4 +1,4 @@
-package org.umn.yumi.ui.screens.homepage
+package org.umn.yumi.data.local
 
 import org.umn.yumi.R
 import org.umn.yumi.data.model.Restaurant

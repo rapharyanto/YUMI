@@ -4,12 +4,16 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
 import org.umn.yumi.data.SupabaseProvider
+import org.umn.yumi.data.local.DummyRestaurants
 import org.umn.yumi.data.model.Restaurant
 
 class RestaurantRepository {
 
     private val client: SupabaseClient
         get() = SupabaseProvider.client
+
+    /** Data cadangan offline, dipakai ViewModel kalau fetch Supabase gagal. */
+    fun getFallbackRestaurants(): List<Restaurant> = DummyRestaurants.fallback
 
     suspend fun getRestaurants(limit: Long = 30): List<Restaurant> =
         client.from(TABLE).select {

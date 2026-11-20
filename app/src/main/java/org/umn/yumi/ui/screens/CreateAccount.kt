@@ -37,8 +37,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.UserProfileChangeRequest
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.ui.viewmodel.RegisterViewModel
 import org.umn.yumi.ui.theme.YumiTheme
 
 // --- PALET WARNA DIKUNCI SELALU CERAH & TEKS HITAM ---
@@ -58,18 +58,26 @@ private val SecondaryGreen = Color(0xFF006C49)
 @Composable
 fun CreateAccountScreen(
     onRegisterSuccess: () -> Unit,
-    onLoginClick: () -> Unit
+    onLoginClick: () -> Unit,
+    viewModel: RegisterViewModel = viewModel(),
 ) {
-    var fullName by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
-    var isPasswordVisible by remember { mutableStateOf(false) }
-    var isConfirmPasswordVisible by remember { mutableStateOf(false) }
-    var agreeTerms by remember { mutableStateOf(true) }
+    var fullName by viewModel::fullName
+    var email by viewModel::email
+    var password by viewModel::password
+    var confirmPassword by viewModel::confirmPassword
+    var isPasswordVisible by viewModel::isPasswordVisible
+    var isConfirmPasswordVisible by viewModel::isConfirmPasswordVisible
+    var agreeTerms by viewModel::agreeTerms
 
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
+    var isLoading by viewModel::isLoading
+    var errorMessage by viewModel::errorMessage
+
+    LaunchedEffect(viewModel.navigateAfterRegister) {
+        if (viewModel.navigateAfterRegister) {
+            viewModel.consumeNavigation()
+            onRegisterSuccess()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -310,51 +318,7 @@ fun CreateAccountScreen(
 
                 // Submit Button
                 Button(
-                    onClick = {
-                        if (fullName.isBlank() || email.isBlank() || password.isBlank()) {
-                            errorMessage = "Mohon lengkapi seluruh data."
-                            return@Button
-                        }
-                        if (password != confirmPassword) {
-                            errorMessage = "Konfirmasi kata sandi tidak cocok."
-                            return@Button
-                        }
-                        if (password.length < 8) {
-                            errorMessage = "Kata sandi minimal 8 karakter."
-                            return@Button
-                        }
-                        if (!agreeTerms) {
-                            errorMessage = "Anda harus menyetujui Syarat & Ketentuan."
-                            return@Button
-                        }
-
-                        isLoading = true
-                        errorMessage = ""
-
-                        val auth = FirebaseAuth.getInstance()
-                        val emailInput = email.trim()
-
-                        auth.createUserWithEmailAndPassword(emailInput, password)
-                            .addOnSuccessListener { authResult ->
-                                val user = authResult.user
-                                val profileUpdates = UserProfileChangeRequest.Builder()
-                                    .setDisplayName(fullName.trim())
-                                    .build()
-
-                                user?.updateProfile(profileUpdates)?.addOnCompleteListener { task ->
-                                    isLoading = false
-                                    if (task.isSuccessful) {
-                                        onRegisterSuccess()
-                                    } else {
-                                        errorMessage = "Gagal memperbarui profil pengguna."
-                                    }
-                                }
-                            }
-                            .addOnFailureListener { e ->
-                                isLoading = false
-                                errorMessage = e.localizedMessage ?: "Pendaftaran gagal."
-                            }
-                    },
+                    onClick = { viewModel.onRegisterClick() },
                     enabled = !isLoading,
                     modifier = Modifier
                         .fillMaxWidth()

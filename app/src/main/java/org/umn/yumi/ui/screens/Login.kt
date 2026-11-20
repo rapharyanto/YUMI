@@ -33,9 +33,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.auth.FirebaseAuth
-import kotlinx.coroutines.launch
-import org.umn.yumi.ui.auth.GoogleAuthUiClient
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.ui.viewmodel.LoginViewModel
 import org.umn.yumi.ui.theme.YumiTheme
 
 // --- PALET WARNA LOGIN SCREEN ---
@@ -55,19 +54,25 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit = {},
     onRegisterClick: () -> Unit = {},
     onForgotPasswordClick: () -> Unit = {},
-    onGuestClick: () -> Unit = {}
+    onGuestClick: () -> Unit = {},
+    viewModel: LoginViewModel = viewModel(),
 ) {
-    var identifier by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var isPasswordVisible by remember { mutableStateOf(false) }
-    var isRememberMeChecked by remember { mutableStateOf(true) }
-    var showErrorNotice by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("Periksa kembali email dan kata sandi Anda.") }
-    var isLoading by remember { mutableStateOf(false) }
+    var identifier by viewModel::identifier
+    var password by viewModel::password
+    var isPasswordVisible by viewModel::isPasswordVisible
+    var isRememberMeChecked by viewModel::isRememberMeChecked
+    var showErrorNotice by viewModel::showErrorNotice
+    var errorMessage by viewModel::errorMessage
+    var isLoading by viewModel::isLoading
 
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val googleAuthUiClient = remember { GoogleAuthUiClient(context) }
+
+    LaunchedEffect(viewModel.navigateAfterLogin) {
+        if (viewModel.navigateAfterLogin) {
+            viewModel.consumeNavigation()
+            onLoginSuccess()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -350,25 +355,7 @@ fun LoginScreen(
 
                 // Login Button
                 Button(
-                    onClick = {
-                        if (identifier.isBlank() || password.isBlank()) {
-                            errorMessage = "Mohon isi email dan kata sandi Anda."
-                            showErrorNotice = true
-                        } else {
-                            isLoading = true
-                            showErrorNotice = false
-                            FirebaseAuth.getInstance().signInWithEmailAndPassword(identifier.trim(), password)
-                                .addOnSuccessListener {
-                                    isLoading = false
-                                    onLoginSuccess()
-                                }
-                                .addOnFailureListener { exception ->
-                                    isLoading = false
-                                    errorMessage = exception.localizedMessage ?: "Gagal masuk. Periksa kembali akun Anda."
-                                    showErrorNotice = true
-                                }
-                        }
-                    },
+                    onClick = { viewModel.onLoginClick() },
                     enabled = !isLoading,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -442,37 +429,7 @@ fun LoginScreen(
 
                 // Google Button
                 Surface(
-                    onClick = {
-                        coroutineScope.launch {
-                            isLoading = true
-                            showErrorNotice = false
-
-                            val resId = context.resources.getIdentifier(
-                                "default_web_client_id",
-                                "string",
-                                context.packageName
-                            )
-                            val webClientId = if (resId != 0) context.getString(resId) else ""
-
-                            if (webClientId.isEmpty()) {
-                                isLoading = false
-                                errorMessage = "Web Client ID tidak ditemukan. Pastikan google-services.json sudah terpasang."
-                                showErrorNotice = true
-                                return@launch
-                            }
-
-                            val result = googleAuthUiClient.signInWithGoogle(webClientId)
-                            isLoading = false
-
-                            if (result.isSuccess) {
-                                onLoginSuccess()
-                            } else {
-                                errorMessage = result.exceptionOrNull()?.localizedMessage
-                                    ?: "Gagal melakukan Google Sign-In."
-                                showErrorNotice = true
-                            }
-                        }
-                    },
+                    onClick = { viewModel.signInWithGoogle(context) },
                     enabled = !isLoading,
                     modifier = Modifier
                         .fillMaxWidth()

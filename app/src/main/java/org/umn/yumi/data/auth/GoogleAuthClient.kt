@@ -1,4 +1,4 @@
-package org.umn.yumi.ui.auth
+package org.umn.yumi.data.auth
 
 import android.content.Context
 import androidx.credentials.CredentialManager
@@ -9,7 +9,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.tasks.await
 
-class GoogleAuthUiClient(private val context: Context) {
+class GoogleAuthClient(private val context: Context) {
     private val credentialManager = CredentialManager.create(context)
 
     suspend fun signInWithGoogle(webClientId: String): Result<Boolean> {

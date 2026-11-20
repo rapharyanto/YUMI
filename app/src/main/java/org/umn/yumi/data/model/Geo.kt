@@ -7,13 +7,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * Titik acuan perhitungan jarak.
- *
- * Header dan kartu "Titik Kamu Saat Ini" di NearbyTab masih hardcoded ke
- * Universitas Multimedia Nusantara. Sampai izin lokasi (ACCESS_FINE_LOCATION)
- * diimplementasikan, jarak dihitung dari titik tetap ini — bukan dari GPS.
- */
+
 object ReferensiLokasi {
     // Universitas Multimedia Nusantara, Gading Serpong
     const val LAT = -6.2562
@@ -21,7 +15,7 @@ object ReferensiLokasi {
     const val LABEL = "Universitas Multimedia Nusantara"
 }
 
-/** Jarak great-circle dalam km (rumus Haversine). */
+
 fun haversineKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
     val r = 6371.0
     val dLat = Math.toRadians(lat2 - lat1)
@@ -33,10 +27,7 @@ fun haversineKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double 
     return r * c
 }
 
-/**
- * "±450 m" atau "±2.2 km" — format yang dipakai kartu resto sekarang.
- * Mengembalikan "—" kalau resto tidak punya koordinat.
- */
+
 fun Restaurant.jarakDari(
     lat: Double = ReferensiLokasi.LAT,
     lng: Double = ReferensiLokasi.LNG,

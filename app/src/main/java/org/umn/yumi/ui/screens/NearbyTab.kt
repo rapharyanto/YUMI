@@ -39,8 +39,8 @@ import org.umn.yumi.R
 import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.data.model.jarakDari
 import org.umn.yumi.ui.screens.homepage.LocalRestoImages
-import org.umn.yumi.ui.screens.homepage.NearbyUiState
-import org.umn.yumi.ui.screens.homepage.NearbyViewModel
+import org.umn.yumi.ui.viewmodel.NearbyUiState
+import org.umn.yumi.ui.viewmodel.NearbyViewModel
 import org.umn.yumi.ui.theme.*
 
 @Composable

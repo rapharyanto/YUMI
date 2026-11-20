@@ -78,3 +78,46 @@ YUMI hadir untuk mengubah dilema *"bingung mau makan apa"* menjadi pengalaman me
 <p align="center">
   <b>"YOUR UNIQUE MEAL INSIDE"</b>
 </p>
+
+---
+
+### E. ARSITEKTUR APLIKASI (MVVM)
+
+YUMI menerapkan pola **Model – View – ViewModel (MVVM)** secara konsisten di seluruh layar:
+
+```
+View (Jetpack Compose, ui/screens)
+   │  render UiState + kirim event
+   ▼
+ViewModel (ui/viewmodel)  ── state disimpan di sini, selamat saat rotasi
+   │  memanggil
+   ▼
+Repository (data/repository)
+   │
+   ├── SupabaseProvider ...... RestaurantRepository (data online)
+   ├── Firebase Auth ......... AuthRepository (login / daftar / reset password)
+   └── data/local ............ data statis & fallback offline
+```
+
+| Lapisan | Lokasi | Isi |
+| :--- | :--- | :--- |
+| **Model** | `data/model/` | `Restaurant`, `Geo`, `RestoDetailData`, `ExploreReview`, `RestaurantDetails`, `Kategori`/`Resto`/`Kunjungan`/`Pencapaian`/`Notif`, `TransportMode` |
+| **Data source** | `data/SupabaseProvider.kt`, `data/auth/`, `data/local/` | Supabase PostgREST, Google Credential Manager, data cadangan offline |
+| **Repository** | `data/repository/` | `RestaurantRepository`, `AuthRepository`, `ForYouRepository`, `ExploreRepository`, `DetailRepository`, `ProfileRepository`, `MapRepository` |
+| **ViewModel** | `ui/viewmodel/` | `MainViewModel`, `NearbyViewModel`, `LoginViewModel`, `RegisterViewModel`, `ForgotPasswordViewModel`, `ForYouViewModel`, `ExploreViewModel`, `DetailViewModel`, `ProfileViewModel`, `MapLocationViewModel` |
+| **View** | `ui/screens/`, `MainActivity.kt` | Composable murni presentasi; navigasi tetap ditangani `NavHost`/`NavController` |
+
+**Alur data:** satu arah (UDF). View hanya membaca state dari ViewModel dan mengirim aksi
+(klik, perubahan teks) ke ViewModel; ViewModel memanggil Repository; hasilnya dikembalikan
+sebagai `UiState`. Contoh: `NearbyViewModel` memakai `sealed interface NearbyUiState`
+(`Loading` / `Success` / `Error`) dengan fallback data lokal bila Supabase gagal, dan
+`HomeNearby` tinggal merender `when (state)`.
+
+**Event sekali jalan** (misalnya pindah ke Home setelah login berhasil) memakai flag state
+yang dikonsumsi lewat `LaunchedEffect`, sehingga ViewModel tidak menyimpan callback navigasi.
+
+**Komponen murni presentasi** (`ui/theme/`, `components/BottomNavigationBar.kt`,
+`BottomNavScaffold.kt`, animasi di `Opening.kt`) tidak membutuhkan ViewModel karena tidak
+menyimpan state bisnis — ini sesuai dengan kaidah MVVM.
+
+Dependensi pendukung: `androidx.lifecycle:lifecycle-viewmodel-compose`.
