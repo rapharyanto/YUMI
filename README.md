@@ -72,7 +72,7 @@ Melalui sistem kerja ini, setiap perubahan dapat dikelola secara terstruktur, ke
 ---
 
 
-YUMI hadir untuk mengubah dilema *"bingung mau makan apa"* menjadi pengalaman memilih kuliner yang praktis dan menyenangkan[cite: 7]. Lebih dari sekadar platform pencari makanan, YUMI hadir sebagai teman dalam mengambil keputusan kuliner yang terpercaya, efisien, dan terpersonalisasi sesuai selera setiap pengguna
+YUMI hadir untuk mengubah dilema *"bingung mau makan apa"* menjadi pengalaman memilih kuliner yang praktis dan menyenangkan. Lebih dari sekadar platform pencari makanan, YUMI hadir sebagai teman dalam mengambil keputusan kuliner yang terpercaya, efisien, dan terpersonalisasi sesuai selera setiap pengguna
 <br />
 
 <p align="center">
