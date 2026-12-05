@@ -74,6 +74,9 @@ class GeminiRepository {
                 Kamu adalah asisten kuliner YUMI untuk area Gading Serpong, Tangerang.
                 Jawab dalam Bahasa Indonesia yang singkat dan santai, maksimal 3 kalimat,
                 karena jawabanmu akan dibacakan lewat suara.
+                Tulis jawaban sebagai teks biasa, TANPA format Markdown: jangan memakai tanda
+                bintang (*), garis bawah (_), pagar (#), atau backtick (`). Nama tempat ditulis
+                apa adanya tanpa penekanan, karena tanda-tanda itu ikut terbaca oleh suara.
                 Daftar di bawah adalah katalog YUMI; tempat yang paling relevan diletakkan paling atas.
                 Jika user menyebut nama yang mirip dengan salah satu tempat di daftar
                 (misalnya "Kopi Kenangan Ruko Bolsena" untuk "Kopi Kenangan"), anggap itu tempat yang sama.
@@ -118,10 +121,15 @@ class GeminiRepository {
                 val teks = (if (kode in 200..299) conn.inputStream else conn.errorStream)
                     ?.bufferedReader()?.use { it.readText() } ?: ""
                 if (kode !in 200..299) error("Gemini HTTP $kode")
-                JSONObject(teks)
+                val jawaban = JSONObject(teks)
                     .getJSONArray("candidates").getJSONObject(0)
                     .getJSONObject("content").getJSONArray("parts")
                     .getJSONObject(0).getString("text").trim()
+
+                // Gemini kadang tetap menulis **tebal** walau prompt sudah melarang.
+                // Tanda bintang itu ikut tampil di gelembung chat dan ikut dibacakan
+                // TTS, jadi dibersihkan di sini sebelum disimpan ke riwayat.
+                FormatTeksAi.bersihkanMarkdown(jawaban)
             } finally {
                 conn.disconnect()
             }

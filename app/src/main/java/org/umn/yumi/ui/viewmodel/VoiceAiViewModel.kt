@@ -11,6 +11,7 @@ import org.umn.yumi.data.model.ReferensiLokasi
 import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.data.model.haversineKm
 import org.umn.yumi.data.repository.GeminiRepository
+import org.umn.yumi.data.repository.NiatTujuan
 import org.umn.yumi.data.repository.RestaurantRepository
 import org.umn.yumi.data.repository.RestoMatcher
 import org.umn.yumi.data.repository.RiwayatChat
@@ -149,6 +150,16 @@ class VoiceAiViewModel : ViewModel() {
         return (urutTerdekat(cocok) + urutTerdekat(disaring))
             .distinctBy { it.id }
             .take(MAKS)
+    }
+
+    /**
+     * Kalau ucapan user berupa permintaan menuju resto tertentu
+     * ("gw mau ke resto X", "tolong arahin ke X"), kembalikan restonya.
+     * Dipakai layar untuk langsung membuka halaman detail.
+     */
+    fun restoTujuan(teks: String): Restaurant? {
+        if (!NiatTujuan.adaNiat(teks)) return null
+        return RestoMatcher.cari(teks, katalog).firstOrNull()
     }
 
     /** Filter deterministik dari kata kunci ucapan; tanpa network. */

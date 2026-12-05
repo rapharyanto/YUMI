@@ -11,12 +11,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,8 +52,11 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import org.umn.yumi.R
+import org.umn.yumi.data.model.RentangHarga
+import org.umn.yumi.data.repository.Tersimpan
 import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.data.model.jarakDari
+import org.umn.yumi.ui.icons.BookmarkTerisi
 import org.umn.yumi.ui.screens.homepage.LocalRestoImages
 import org.umn.yumi.ui.viewmodel.NearbyUiState
 import org.umn.yumi.ui.viewmodel.NearbyViewModel
@@ -61,6 +67,10 @@ import org.umn.yumi.ui.theme.*
 fun HomeNearby(
     selectedTab: String = "Nearby",
     onTabSelected: (String) -> Unit = {},
+    onRestoClick: (Int) -> Unit = {},
+    onShareClick: (Int, String) -> Unit = { _, _ -> },
+    onBookmarkClick: (Int) -> Unit = {},
+    onProfilClick: () -> Unit = {},
     viewModel: NearbyViewModel = viewModel(),
 ) {
     val uiState = viewModel.uiState
@@ -91,12 +101,66 @@ fun HomeNearby(
         }
     }
 
+    var tampilkanDialogHarga by remember { mutableStateOf(false) }
+
+    // Dibaca di sini (bukan di dalam lambda LazyColumn) supaya perubahan
+    // filter dan data benar-benar memicu recomposition.
+    val bukaSekarang = viewModel.bukaSekarang
+    val ratingTinggi = viewModel.ratingTinggi
+    val hanyaHalal = viewModel.hanyaHalal
+    val rentangHarga = viewModel.rentangHarga
+    val userLat = viewModel.userLat
+    val userLng = viewModel.userLng
+    val daftarResto = viewModel.daftarTampil()
+
+    if (tampilkanDialogHarga) {
+        AlertDialog(
+            onDismissRequest = { tampilkanDialogHarga = false },
+            title = { Text("Rentang harga", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    RentangHarga.values().forEach { rentang ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.pilihRentangHarga(rentang)
+                                    tampilkanDialogHarga = false
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = rentangHarga == rentang,
+                                onClick = {
+                                    viewModel.pilihRentangHarga(rentang)
+                                    tampilkanDialogHarga = false
+                                },
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = rentang.label,
+                                fontSize = 14.sp,
+                                color = Color(0xff59413c),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { tampilkanDialogHarga = false }) {
+                    Text("Tutup")
+                }
+            },
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(YumiCream)
     ) {
-        Header()
+        Header(onProfilClick = onProfilClick)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -177,132 +241,51 @@ fun HomeNearby(
                 }
             }
 
-            // box lokasi titik kamu saat ini
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(BorderStroke(1.dp, Color(0xffede6d5)), RoundedCornerShape(14.dp))
-                    .background(YumiCardCream)
-                    .shadow(elevation = 1.dp, shape = RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xffdbf4dc)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_titik_sekarang),
-                                contentDescription = "Location Pin",
-                                colorFilter = ColorFilter.tint(Color(0xff075b28)),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-
-                        Column(
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.fillMaxHeight()
-                        ) {
-                            Text(
-                                text = "Titik Kamu Saat Ini",
-                                color = Color(0xff59413c),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "Universitas Multimedia Nusantara",
-                                color = Color(0xff59413c),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(30.dp),
-                        color = Color(0xfffaebdb),
-                        shadowElevation = 1.dp,
-                        modifier = Modifier.clickable { /* action ubah lokasi */ }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "Ubah",
-                                color = Color(0xffae3115),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_ubah_lokasi),
-                                contentDescription = "Edit",
-                                colorFilter = ColorFilter.tint(Color(0xffae3115)),
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
             // filter chips horizontal
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                val filters = listOf("Buka Sekarang", "Rating 4.5+", "Halal", "Harga")
-                items(filters) { filter ->
-                    Surface(
-                        shape = RoundedCornerShape(30.dp),
-                        color = YumiCardCream,
-                        shadowElevation = 1.dp,
-                        border = BorderStroke(1.dp, Color(0xffede6d5)),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            val iconRes = when (filter) {
-                                "Buka Sekarang" -> R.drawable.ic_jam_buka
-                                "Rating 4.5+" -> R.drawable.ic_bintang_rating
-                                "Halal" -> R.drawable.ic_halal
-                                else -> R.drawable.ic_harga
-                            }
-                            Image(
-                                painter = painterResource(id = iconRes),
-                                contentDescription = filter,
-                                colorFilter = ColorFilter.tint(Color(0xffae3115)),
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = filter,
-                                color = Color(0xffae3115),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                item {
+                    ChipSaring(
+                        label = "Buka Sekarang",
+                        ikon = R.drawable.ic_jam_buka,
+                        aktif = bukaSekarang,
+                        onClick = { viewModel.toggleBukaSekarang() },
+                    )
+                }
+                item {
+                    ChipSaring(
+                        label = "Rating 4.5+",
+                        ikon = R.drawable.ic_bintang_rating,
+                        aktif = ratingTinggi,
+                        onClick = { viewModel.toggleRatingTinggi() },
+                    )
+                }
+                item {
+                    ChipSaring(
+                        label = "Halal",
+                        ikon = R.drawable.ic_halal,
+                        aktif = hanyaHalal,
+                        onClick = { viewModel.toggleHalal() },
+                    )
+                }
+                item {
+                    ChipSaring(
+                        label = if (rentangHarga == RentangHarga.SEMUA) "Harga" else rentangHarga.label,
+                        ikon = R.drawable.ic_harga,
+                        aktif = rentangHarga != RentangHarga.SEMUA,
+                        onClick = { tampilkanDialogHarga = true },
+                    )
+                }
+                if (viewModel.adaFilterAktif) {
+                    item {
+                        ChipSaring(
+                            label = "Reset",
+                            ikon = null,
+                            aktif = false,
+                            onClick = { viewModel.resetFilter() },
+                        )
                     }
                 }
             }
@@ -416,8 +399,33 @@ fun HomeNearby(
                     }
                 }
 
-                is NearbyUiState.Success -> items(viewModel.daftarTampil(), key = { it.id }) { resto ->
-                    RestoCardBox(resto, viewModel.userLat, viewModel.userLng)
+                is NearbyUiState.Success -> {
+                    if (daftarResto.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Tidak ada resto yang cocok dengan filter ini.",
+                                    color = YumiTextDark,
+                                    fontSize = 13.sp,
+                                )
+                            }
+                        }
+                    }
+                    items(daftarResto, key = { it.id }) { resto ->
+                        RestoCardBox(
+                            resto = resto,
+                            userLat = userLat,
+                            userLng = userLng,
+                            onCardClick = { onRestoClick(resto.id) },
+                            onShareClick = { onShareClick(resto.id, resto.name) },
+                            onBookmarkClick = { onBookmarkClick(resto.id) },
+                        )
+                    }
                 }
             }
         }
@@ -430,7 +438,14 @@ fun HomeNearby(
  * offline, jadi tampilannya identik di kedua kasus.
  */
 @Composable
-private fun RestoCardBox(resto: Restaurant, userLat: Double, userLng: Double) {
+private fun RestoCardBox(
+    resto: Restaurant,
+    userLat: Double,
+    userLng: Double,
+    onCardClick: () -> Unit = {},
+    onShareClick: () -> Unit = {},
+    onBookmarkClick: () -> Unit = {},
+) {
     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
         NearbyRestaurantCardItem(
             // URL dari Storage menang; kalau belum diupload, jatuh ke
@@ -447,6 +462,10 @@ private fun RestoCardBox(resto: Restaurant, userLat: Double, userLng: Double) {
             rating = resto.ratingText,
             viewers = resto.viewersText,
             tags = resto.tags,
+            isBookmarked = Tersimpan.berisi(resto.id),
+            onCardClick = onCardClick,
+            onShareClick = onShareClick,
+            onBookmarkClick = onBookmarkClick,
         )
     }
 }
@@ -503,13 +522,19 @@ fun NearbyRestaurantCardItem(
     distance: String,
     rating: String,
     viewers: String,
-    tags: List<String>
+    tags: List<String>,
+    isBookmarked: Boolean = false,
+    onCardClick: () -> Unit = {},
+    onShareClick: () -> Unit = {},
+    onBookmarkClick: () -> Unit = {},
 ) {
     Card(
         shape = RoundedCornerShape(25.dp),
         colors = CardDefaults.cardColors(containerColor = YumiCardCream),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCardClick() }
     ) {
         Box(
             modifier = Modifier
@@ -684,14 +709,24 @@ fun NearbyRestaurantCardItem(
                     .padding(10.dp)
                     .align(Alignment.TopEnd)
                     .size(32.dp)
+                    .clickable { onBookmarkClick() }
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_bookmark),
-                        contentDescription = "Bookmark",
-                        colorFilter = ColorFilter.tint(YumiTextDark),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    if (isBookmarked) {
+                        // Sudah disimpan: ikon bookmark terisi (12 x 14.29 dp, #59413C)
+                        Image(
+                            imageVector = BookmarkTerisi,
+                            contentDescription = "Bookmark tersimpan",
+                            modifier = Modifier.size(width = 12.dp, height = 14.29.dp)
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_bookmark),
+                            contentDescription = "Simpan ke bookmark",
+                            colorFilter = ColorFilter.tint(YumiTextDark),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
@@ -746,7 +781,9 @@ fun NearbyRestaurantCardItem(
                 Surface(
                     color = YumiCream.copy(alpha = 0.85f),
                     shape = CircleShape,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clickable { onShareClick() }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Image(
@@ -788,4 +825,45 @@ private fun ambilLokasiGps(context: android.content.Context, onDapat: (Double, D
         .addOnSuccessListener { loc ->
             if (loc != null) onDapat(loc.latitude, loc.longitude)
         }
+}
+
+
+/** Chip filter yang bisa ditekan; tampil merah saat aktif. */
+@Composable
+private fun ChipSaring(
+    label: String,
+    ikon: Int?,
+    aktif: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(30.dp),
+        color = if (aktif) YumiRed else YumiCardCream,
+        shadowElevation = 1.dp,
+        border = BorderStroke(1.dp, if (aktif) YumiRed else Color(0xffede6d5)),
+        modifier = Modifier
+            .height(32.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (ikon != null) {
+                Image(
+                    painter = painterResource(id = ikon),
+                    contentDescription = label,
+                    colorFilter = ColorFilter.tint(if (aktif) YumiCream else Color(0xffae3115)),
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+            Text(
+                text = label,
+                color = if (aktif) YumiCream else Color(0xffae3115),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
 }

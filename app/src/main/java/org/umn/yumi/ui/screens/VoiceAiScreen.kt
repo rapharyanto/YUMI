@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -120,6 +121,7 @@ private object V {
 fun VoiceAiScreen(
     onBukaPeta: () -> Unit = {},
     onKembali: () -> Unit = {},
+    onBukaResto: (Int) -> Unit = {},
 ) {
     val vm: VoiceAiViewModel = viewModel()
     val posisi = rememberPosisiUser()
@@ -166,8 +168,20 @@ fun VoiceAiScreen(
         onDispose { recognizer.destroy() }
     }
 
+    /**
+     * Kirim pertanyaan ke Gemini, dan kalau ucapannya berupa permintaan
+     * menuju resto tertentu ("gw mau ke resto X, arahin ya"), layar langsung
+     * dibawa ke halaman detail resto itu.
+     */
+    fun kirimPertanyaan(teks: String) {
+        vm.tanya(teks)
+        vm.restoTujuan(teks)?.let { onBukaResto(it.id) }
+    }
+
     fun mulaiDengar() {
-        vm.ulangi()
+        // JANGAN memanggil vm.ulangi() di sini: itu membuat Gemini langsung
+        // menjawab pertanyaan sebelumnya begitu tombol Bicara ditekan,
+        // padahal user belum mengucapkan apa pun.
         mendengar = true
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -180,7 +194,7 @@ fun VoiceAiScreen(
                 val teks = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
-                if (!teks.isNullOrBlank()) vm.tanya(teks)
+                if (!teks.isNullOrBlank()) kirimPertanyaan(teks)
             }
 
             override fun onError(error: Int) {
@@ -200,7 +214,7 @@ fun VoiceAiScreen(
 
     fun kirimTeks(teks: String) {
         if (teks.isBlank()) return
-        vm.tanya(teks)
+        kirimPertanyaan(teks)
         teksManual = ""
     }
 
@@ -252,7 +266,14 @@ fun VoiceAiScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(V.bg)) {
+    // imePadding() mengangkat seluruh layar di atas keyboard, sehingga kolom
+    // tulis pertanyaan tidak tertutup saat keyboard muncul.
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(V.bg)
+            .imePadding()
+    ) {
         HeaderVoice(
             statusTeks = statusTeks,
             modeTeks = modeTeks,

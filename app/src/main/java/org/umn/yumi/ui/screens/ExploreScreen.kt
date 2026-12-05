@@ -1,11 +1,9 @@
 package org.umn.yumi.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,17 +13,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -41,49 +44,38 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.umn.yumi.R
 import androidx.lifecycle.viewmodel.compose.viewModel
-import org.umn.yumi.data.model.ExploreReview
-import org.umn.yumi.ui.viewmodel.ExploreViewModel
-import androidx.compose.foundation.border
+import org.umn.yumi.R
+import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.ui.components.BottomNavigationBar
+import org.umn.yumi.ui.screens.homepage.LocalRestoImages
+import org.umn.yumi.ui.theme.YumiCardCream
 import org.umn.yumi.ui.theme.YumiCream
-import org.umn.yumi.ui.theme.YumiRed
-import org.umn.yumi.ui.theme.YumiDarkRed
-import org.umn.yumi.ui.theme.YumiWhite
-import org.umn.yumi.ui.theme.YumiText
 import org.umn.yumi.ui.theme.YumiMutedText
-import org.umn.yumi.ui.theme.YumiBorder
-private val ExploreRed = YumiRed
-private val ExploreDarkRed = YumiDarkRed
-private val ExploreBackground = YumiCream
-private val ExploreSurface = YumiWhite
-private val ExploreText = YumiText
-private val ExploreMuted = YumiMutedText
-private val ExploreBorder = YumiBorder
+import org.umn.yumi.ui.theme.YumiRatingYellow
+import org.umn.yumi.ui.theme.YumiRed
+import org.umn.yumi.ui.theme.YumiTextDark
+import org.umn.yumi.ui.viewmodel.ExploreViewModel
 
-private val ExploreSoftRed = Color(0xFFF7E5DF)
-private val ExploreSoftGreen = Color(0xFFE4F0E4)
-private val ExploreGreenText = Color(0xFF47734D)
-private val ExploreSoftGold = Color(0xFFFFEBCB)
-private val ExploreGoldText = Color(0xFF8B5B17)
-
-
-
+/**
+ * Halaman Jelajah.
+ *
+ * Isinya SELURUH resto dari tabel `restaurants` (bukan data contoh), dan
+ * kotak pencarian menyaring katalog penuh itu: nama, kategori, alamat, lokasi,
+ * maupun tag.
+ */
 @Composable
 fun ExploreScreen(
     onNavigate: (String) -> Unit = {},
+    onBukaResto: (Int) -> Unit = {},
+    onProfilClick: () -> Unit = {},
     viewModel: ExploreViewModel = viewModel(),
 ) {
-    var query by viewModel::query
-    var selectedFilter by viewModel::selectedFilter
-
-    val reviews = viewModel.reviews
-
-    val visibleReviews = viewModel.visibleReviews
+    val query = viewModel.query
+    val daftar = viewModel.tersaring
 
     Scaffold(
-        containerColor = ExploreBackground,
+        containerColor = YumiCream,
         bottomBar = {
             BottomNavigationBar(
                 selectedMenu = "jelajah",
@@ -99,342 +91,195 @@ fun ExploreScreen(
             )
         }
     ) { innerPadding ->
-        LazyColumn(
+        // imePadding() mengangkat daftar resto ke atas keyboard, jadi isi
+        // list tidak tertutup saat user mengetik di kotak pencarian.
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ExploreBackground)
-                .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 20.dp)
+                .padding(innerPadding)
+                .background(YumiCream)
+                .imePadding()
         ) {
-            item {
-                ExploreTopBar(onNavigate)
+            ExploreTopBar(onProfilClick = onProfilClick)
+
+            Column(
+                modifier = Modifier.padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 14.dp,
+                    bottom = 10.dp
+                )
+            ) {
+                Text(
+                    text = "Jelajah Kuliner",
+                    color = YumiTextDark,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                Spacer(Modifier.height(3.dp))
+
+                Text(
+                    text = "Cari dari ${viewModel.daftar.size} resto di Gading Serpong.",
+                    color = YumiMutedText,
+                    fontSize = 11.sp
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                KotakPencarian(
+                    query = query,
+                    onQueryChange = viewModel::ubahQuery,
+                    onKosongkan = viewModel::kosongkanQuery
+                )
             }
 
-            item {
-                Column(
-                    modifier = Modifier.padding(
-                        start = 20.dp,
-                        end = 20.dp,
-                        top = 15.dp,
-                        bottom = 14.dp
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(25.dp)
-                                .background(
-                                    ExploreSoftRed,
-                                    CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "✦",
-                                color = ExploreRed,
-                                fontSize = 14.sp
-                            )
-                        }
-
-                        Spacer(Modifier.width(8.dp))
-
-                        Text(
-                            text = "SUARA KOMUNITAS",
-                            color = ExploreRed,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Spacer(Modifier.weight(1f))
-
-                        Surface(
-                            color = ExploreSurface,
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                ExploreBorder
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(
-                                    horizontal = 9.dp,
-                                    vertical = 6.dp
-                                ),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(6.dp)
-                                        .background(
-                                            ExploreGreenText,
-                                            CircleShape
-                                        )
-                                )
-
-                                Spacer(Modifier.width(5.dp))
-
-                                Text(
-                                    text = "2.4K Foto Hari Ini",
-                                    color = ExploreMuted,
-                                    fontSize = 9.sp
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    Text(
-                        text = "Review Jujur Foodies",
-                        color = ExploreText,
-                        fontSize = 25.sp,
-                        lineHeight = 31.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(Modifier.height(5.dp))
-
-                    Text(
-                        text = "Temukan cerita dan rekomendasi kuliner dari food hunters.",
-                        color = ExploreMuted,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp
-                    )
-
-                    Spacer(Modifier.height(16.dp))
-
-                    ExploreSearch(
-                        query = query,
-                        onQueryChange = { query = it }
-                    )
-                }
+            if (query.isNotBlank()) {
+                Text(
+                    text = "${daftar.size} hasil untuk \"$query\"",
+                    color = YumiMutedText,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(start = 18.dp, bottom = 6.dp)
+                )
             }
 
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Spacer(Modifier.width(12.dp))
-
-                    viewModel.filters.forEach { filter ->
-                        ExploreFilterChip(
-                            label = filter,
-                            selected = selectedFilter == filter,
-                            onClick = { selectedFilter = filter }
-                        )
-                    }
-
-                    Spacer(Modifier.width(12.dp))
-                }
-            }
-
-            if (visibleReviews.isEmpty()) {
-                item {
-                    Column(
+            when {
+                viewModel.memuat && daftar.isEmpty() -> {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "⌕",
-                            color = ExploreRed,
-                            fontSize = 34.sp
-                        )
-
-                        Spacer(Modifier.height(8.dp))
-
-                        Text(
-                            text = "Belum ada review yang cocok",
-                            color = ExploreText,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-
-                        Text(
-                            text = "Coba kata kunci lainnya, bro.",
-                            color = ExploreMuted,
-                            fontSize = 12.sp
-                        )
+                        CircularProgressIndicator(color = YumiRed)
                     }
                 }
-            } else {
-                items(visibleReviews) { review ->
-                    ExploreReviewCard(
-                        review = review,
-                        modifier = Modifier.padding(
-                            horizontal = 16.dp,
-                            vertical = 7.dp
-                        ),
-                        onClick = {
-                            onNavigate(
-                                "detail_resto/${android.net.Uri.encode(review.restoName)}"
+
+                daftar.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("⌕", color = YumiRed, fontSize = 34.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Resto tidak ditemukan",
+                                color = YumiTextDark,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Coba kata kunci lain, bro.",
+                                color = YumiMutedText,
+                                fontSize = 12.sp
                             )
                         }
-                    )
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 2.dp,
+                            bottom = 24.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        items(daftar, key = { it.id }) { resto ->
+                            KartuRestoJelajah(
+                                r = resto,
+                                onClick = { onBukaResto(resto.id) }
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+/** Header merah: logo YUMI, lokasi Gading Serpong, dan foto profil user. */
 @Composable
-private fun ExploreTopBar(
-    onNavigate: (String) -> Unit
-) {
+private fun ExploreTopBar(onProfilClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(ExploreRed)
-            .padding(
-                horizontal = 18.dp,
-                vertical = 13.dp
-            ),
+            .background(
+                YumiRed,
+                RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            color = ExploreCreamLogo,
-            shape = RoundedCornerShape(9.dp)
-        ) {
-            Text(
-                text = "Y",
-                color = ExploreRed,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.padding(
-                    horizontal = 11.dp,
-                    vertical = 7.dp
-                )
-            )
-        }
+        Image(
+            painter = painterResource(id = R.drawable.logo_yumi_transparant),
+            contentDescription = "LOGO YUMI",
+            modifier = Modifier.size(54.dp)
+        )
 
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(4.dp))
 
         Surface(
-            color = ExploreCreamLogo,
-            shape = RoundedCornerShape(22.dp),
-            modifier = Modifier.clickable {
-                onNavigate("location")
-            }
+            shape = RoundedCornerShape(100.dp),
+            color = YumiCream,
+            modifier = Modifier.height(34.dp)
         ) {
             Row(
-                modifier = Modifier.padding(
-                    horizontal = 11.dp,
-                    vertical = 9.dp
-                ),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Text(
-                    text = "⌖",
-                    color = ExploreRed,
-                    fontSize = 15.sp
+                Image(
+                    painter = painterResource(id = R.drawable.ic_location),
+                    contentDescription = "Location Icon",
+                    colorFilter = ColorFilter.tint(YumiRed),
+                    modifier = Modifier.size(15.dp)
                 )
-
-                Spacer(Modifier.width(5.dp))
-
                 Text(
-                    text = "Jakarta Selatan",
-                    color = ExploreDarkRed,
+                    text = "Gading Serpong",
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Spacer(Modifier.width(5.dp))
-
-                Text(
-                    text = "⌄",
-                    color = ExploreDarkRed,
-                    fontSize = 12.sp
+                    fontWeight = FontWeight.Medium,
+                    color = YumiTextDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
         Spacer(Modifier.weight(1f))
 
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable {
-                    onNavigate("notifications")
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "♧",
-                color = ExploreCreamLogo,
-                fontSize = 23.sp
-            )
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 4.dp)
-                    .size(7.dp)
-                    .background(
-                        Color(0xFFFFD56A),
-                        CircleShape
-                    )
-            )
-        }
-
-        Spacer(Modifier.width(8.dp))
-
-        Image(
-            painter = painterResource(R.drawable.avatar_sarah),
-            contentDescription = "Profil pengguna",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(34.dp)
-                .border(
-                    2.dp,
-                    ExploreCreamLogo,
-                    CircleShape
-                )
-                .clip(CircleShape)
-                .clickable {
-                    onNavigate("profile")
-                }
-        )
+        AvatarPengguna(ukuran = 36.dp, onClick = onProfilClick)
     }
 }
 
-private val ExploreCreamLogo = Color(0xFFFFFBEB)
-
+/** Kotak pencarian. Tanpa tombol garis tiga; ada tombol hapus saat terisi. */
 @Composable
-private fun ExploreSearch(
+private fun KotakPencarian(
     query: String,
-    onQueryChange: (String) -> Unit
+    onQueryChange: (String) -> Unit,
+    onKosongkan: () -> Unit
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .border(
-                1.dp,
-                ExploreBorder,
-                RoundedCornerShape(24.dp)
-            ),
-        color = ExploreSurface,
+            .border(1.dp, Color(0xFFECE3CF), RoundedCornerShape(24.dp)),
+        color = Color.White,
         shape = RoundedCornerShape(24.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "⌕",
-                color = ExploreText,
-                fontSize = 25.sp
-            )
+            Text(text = "⌕", color = YumiTextDark, fontSize = 24.sp)
 
             Spacer(Modifier.width(9.dp))
 
@@ -444,9 +289,9 @@ private fun ExploreSearch(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Cari makanan, kopi susu, ramen...",
+                        text = "Cari nama resto, kategori, atau alamat...",
                         fontSize = 12.sp,
-                        color = ExploreMuted,
+                        color = YumiMutedText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -456,358 +301,153 @@ private fun ExploreSearch(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
-                    textStyle = TextStyle(
-                        fontSize = 12.sp,
-                        color = ExploreText
-                    ),
+                    textStyle = TextStyle(fontSize = 12.sp, color = YumiTextDark),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
 
-            Spacer(Modifier.width(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .background(
-                        ExploreSoftRed,
-                        CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "≡",
-                    color = ExploreRed,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
+            if (query.isNotEmpty()) {
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFAEBDB))
+                        .clickable { onKosongkan() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "✕", color = YumiRed, fontSize = 12.sp)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ExploreFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val icon = when (label) {
-        "Terbaru" -> "◷"
-        "Foto Terbaik" -> "▧"
-        "Paling Viral" -> "♨"
-        else -> "☆"
-    }
-
-    Surface(
+private fun KartuRestoJelajah(r: Restaurant, onClick: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = YumiCardCream),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
-            .clickable(onClick = onClick)
-            .then(
-                if (selected) Modifier
-                else Modifier.border(
-                    1.dp,
-                    ExploreBorder,
-                    RoundedCornerShape(22.dp)
-                )
-            ),
-        color = if (selected) ExploreRed else ExploreSurface,
-        shape = RoundedCornerShape(22.dp)
+            .fillMaxWidth()
+            .clickable { onClick() }
     ) {
         Row(
-            modifier = Modifier.padding(
-                horizontal = 13.dp,
-                vertical = 10.dp
-            ),
+            modifier = Modifier.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = icon,
-                color = if (selected) ExploreSurface else ExploreRed,
-                fontSize = 12.sp
-            )
-
-            Spacer(Modifier.width(6.dp))
-
-            Text(
-                text = label,
-                color = if (selected) ExploreSurface else ExploreText,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExploreReviewCard(
-    review: ExploreReview,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit = {}
-) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = ExploreSurface
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 1.dp
-        )
-    ) {
-        Column {
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = 13.dp,
-                        end = 13.dp,
-                        top = 13.dp,
-                        bottom = 10.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically
+                    .size(92.dp)
+                    .clip(RoundedCornerShape(14.dp))
             ) {
                 Image(
-                    painter = painterResource(review.avatar),
-                    contentDescription = review.name,
+                    painter = painterResource(id = gambarResto(r)),
+                    contentDescription = r.name,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
+                    modifier = Modifier.fillMaxSize()
                 )
 
-                Spacer(Modifier.width(10.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f)
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(5.dp)
                 ) {
-                    Text(
-                        text = review.name,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ExploreText,
-                        maxLines = 1
-                    )
-
-                    Spacer(Modifier.height(4.dp))
-
-                    Text(
-                        text = "${review.level} · 2 jam lalu",
-                        fontSize = 10.sp,
-                        color = ExploreMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Spacer(Modifier.height(5.dp))
-
-                    Surface(
-                        color = ExploreSoftRed,
-                        shape = RoundedCornerShape(6.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = YumiRatingYellow,
+                            modifier = Modifier.size(11.dp)
+                        )
                         Text(
-                            text = review.badge,
-                            color = ExploreDarkRed,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(
-                                horizontal = 7.dp,
-                                vertical = 4.dp
-                            ),
-                            maxLines = 1
+                            text = r.ratingText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = YumiTextDark
                         )
                     }
                 }
-
-                Text(
-                    text = "•••",
-                    color = ExploreMuted,
-                    fontSize = 16.sp,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = 13.dp
-                    )
-                    .border(
-                        1.dp,
-                        ExploreBorder,
-                        RoundedCornerShape(12.dp)
-                    )
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(ExploreSurface)
-                    .clickable(onClick = onClick)
-                    .padding(
-                        horizontal = 10.dp,
-                        vertical = 9.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "⌖",
-                    color = ExploreRed,
-                    fontSize = 16.sp
-                )
+            Spacer(Modifier.width(12.dp))
 
-                Spacer(Modifier.width(7.dp))
-
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = review.place,
-                    color = ExploreText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
+                    text = r.name,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = YumiTextDark,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 Text(
-                    text = "›",
-                    color = ExploreMuted,
-                    fontSize = 20.sp
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp)
-                    .clip(RoundedCornerShape(15.dp))
-            ) {
-                Image(
-                    painter = painterResource(review.image),
-                    contentDescription = "Foto makanan di ${review.restoName}",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(230.dp)
-                        .clickable(onClick = onClick)
+                    text = "${r.category} • ${r.location}",
+                    fontSize = 11.sp,
+                    color = YumiMutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
-                Surface(
-                    color = ExploreSoftGreen,
-                    shape = RoundedCornerShape(
-                        topEnd = 12.dp,
-                        bottomStart = 12.dp
-                    ),
-                    modifier = Modifier.align(Alignment.TopEnd)
-                ) {
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    text = r.address ?: "Alamat belum tersedia",
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    color = YumiMutedText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "✓ Terverifikasi",
-                        color = ExploreGreenText,
-                        fontSize = 10.sp,
+                        text = r.priceText,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(
-                            horizontal = 9.dp,
-                            vertical = 6.dp
-                        )
+                        color = YumiRed
                     )
-                }
 
-                Surface(
-                    color = Color(0xCC3D2923),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(9.dp)
-                ) {
-                    Text(
-                        text = "▧ 1/4",
-                        color = ExploreSurface,
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(
-                            horizontal = 8.dp,
-                            vertical = 5.dp
-                        )
-                    )
+                    Spacer(Modifier.weight(1f))
+
+                    if (r.isHalal) {
+                        Surface(
+                            color = Color(0xFFE2F1DF),
+                            shape = RoundedCornerShape(100.dp)
+                        ) {
+                            Text(
+                                text = "Halal",
+                                fontSize = 9.sp,
+                                color = Color(0xFF34734B),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
             }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(
-                        start = 13.dp,
-                        end = 13.dp,
-                        top = 11.dp,
-                        bottom = 8.dp
-                    ),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ExploreRating(
-                    label = "✦ Rasa ${review.taste}",
-                    background = ExploreSoftRed,
-                    foreground = ExploreDarkRed
-                )
-
-                ExploreRating(
-                    label = "◉ Suasana ${review.atmosphere}",
-                    background = ExploreSoftGreen,
-                    foreground = ExploreGreenText
-                )
-
-                ExploreRating(
-                    label = "♧ ${review.price}",
-                    background = ExploreSoftGold,
-                    foreground = ExploreGoldText
-                )
-            }
-
-            Text(
-                text = review.restoName,
-                color = ExploreText,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(
-                    start = 14.dp,
-                    end = 14.dp,
-                    top = 2.dp
-                )
-            )
-
-            Text(
-                text = "“${review.description}”",
-                color = ExploreMuted,
-                fontSize = 12.sp,
-                lineHeight = 19.sp,
-                modifier = Modifier.padding(
-                    start = 14.dp,
-                    end = 14.dp,
-                    top = 5.dp,
-                    bottom = 15.dp
-                )
-            )
         }
     }
 }
 
-@Composable
-private fun ExploreRating(
-    label: String,
-    background: Color,
-    foreground: Color
-) {
-    Surface(
-        color = background,
-        shape = RoundedCornerShape(8.dp)
-    ) {
-        Text(
-            text = label,
-            color = foreground,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(
-                horizontal = 9.dp,
-                vertical = 6.dp
-            )
-        )
-    }
-}
+/**
+ * `image_url` di database masih NULL, jadi foto memakai drawable lokal
+ * berdasarkan nama resto.
+ */
+private fun gambarResto(r: Restaurant): Int =
+    r.localImageRes
+        ?: LocalRestoImages.forName(r.name)
+        ?: when (r.category) {
+            "Kafe" -> R.drawable.kopi_nako_food
+            "Cepat Saji" -> R.drawable.bakso_food
+            else -> R.drawable.nasi_padang
+        }

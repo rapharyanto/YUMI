@@ -6,7 +6,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
+import org.umn.yumi.data.model.FilterNearby
 import org.umn.yumi.data.model.Restaurant
+import org.umn.yumi.data.model.RentangHarga
 import org.umn.yumi.data.model.ReferensiLokasi
 import org.umn.yumi.data.model.haversineKm
 import org.umn.yumi.data.repository.RestaurantRepository
@@ -27,6 +29,22 @@ class NearbyViewModel : ViewModel() {
     /** true selama pull-to-refresh berjalan; kartu lama tetap tampil. */
     var menyegarkan by mutableStateOf(false)
         private set
+
+    // ---------- Filter chip (logika di FilterNearby, bisa diuji) ----------
+    var filter by mutableStateOf(FilterNearby())
+        private set
+
+    val bukaSekarang: Boolean get() = filter.bukaSekarang
+    val ratingTinggi: Boolean get() = filter.ratingTinggi
+    val hanyaHalal: Boolean get() = filter.hanyaHalal
+    val rentangHarga: RentangHarga get() = filter.rentangHarga
+    val adaFilterAktif: Boolean get() = filter.adaYangAktif
+
+    fun toggleBukaSekarang() { filter = filter.copy(bukaSekarang = !filter.bukaSekarang) }
+    fun toggleRatingTinggi() { filter = filter.copy(ratingTinggi = !filter.ratingTinggi) }
+    fun toggleHalal() { filter = filter.copy(hanyaHalal = !filter.hanyaHalal) }
+    fun pilihRentangHarga(rentang: RentangHarga) { filter = filter.copy(rentangHarga = rentang) }
+    fun resetFilter() { filter = FilterNearby() }
 
     // Posisi user dari GPS. Default UMN, supaya tetap ada acuan saat izin belum diberikan.
     var userLat by mutableStateOf(ReferensiLokasi.LAT)
@@ -76,12 +94,15 @@ class NearbyViewModel : ViewModel() {
         }
     }
 
-    /** Daftar yang ditampilkan layar: sudah teracak sejak diambil. */
-    fun daftarTampil(): List<Restaurant> = when (val s = uiState) {
+    /** Daftar dasar: sudah teracak sejak diambil. */
+    private fun dasar(): List<Restaurant> = when (val s = uiState) {
         is NearbyUiState.Success -> s.restos
         is NearbyUiState.Error -> s.fallback
         else -> emptyList()
     }
+
+    /** Daftar yang ditampilkan layar: teracak lalu difilter chip. */
+    fun daftarTampil(): List<Restaurant> = filter.saring(dasar())
 
     /** Dipanggil layar setelah GPS berhasil dibaca. */
     fun updateUserLocation(lat: Double, lng: Double) {
