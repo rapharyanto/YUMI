@@ -7,14 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import org.umn.yumi.data.model.Restaurant
+import org.umn.yumi.data.model.ReferensiLokasi
+import org.umn.yumi.data.model.haversineKm
 import org.umn.yumi.data.repository.RestaurantRepository
 
-/**
- * State layar Nearby.
- *
- * Error tetap membawa `fallback` supaya presentasi tidak mati
- * kalau wifi kampus jelek atau Supabase belum dikonfigurasi.
- */
 sealed interface NearbyUiState {
     data object Loading : NearbyUiState
     data class Success(val restos: List<Restaurant>) : NearbyUiState
@@ -28,11 +24,18 @@ class NearbyViewModel : ViewModel() {
     var uiState by mutableStateOf<NearbyUiState>(NearbyUiState.Loading)
         private set
 
+    // Posisi user dari GPS. Default UMN, supaya tetap ada acuan saat izin belum diberikan.
+    var userLat by mutableStateOf(ReferensiLokasi.LAT)
+        private set
+    var userLng by mutableStateOf(ReferensiLokasi.LNG)
+        private set
+    var dariGps by mutableStateOf(false)
+        private set
+
     init {
         refresh()
     }
 
-    /** Dipanggil saat init dan saat user menekan tombol coba lagi. */
     fun refresh() {
         uiState = NearbyUiState.Loading
         viewModelScope.launch {
@@ -44,6 +47,27 @@ class NearbyViewModel : ViewModel() {
                     fallback = repository.getFallbackRestaurants(),
                 )
             }
+        }
+    }
+
+    /** Dipanggil layar setelah GPS berhasil dibaca. */
+    fun updateUserLocation(lat: Double, lng: Double) {
+        userLat = lat
+        userLng = lng
+        dariGps = true
+    }
+
+    /** Daftar terurut dari terdekat berdasarkan jarak GPS (atau UMN). */
+    fun sortedByDistance(): List<Restaurant> {
+        val daftar = when (val s = uiState) {
+            is NearbyUiState.Success -> s.restos
+            is NearbyUiState.Error -> s.fallback
+            else -> emptyList()
+        }
+        return daftar.sortedBy { r ->
+            val lat = r.lat ?: return@sortedBy Double.MAX_VALUE
+            val lng = r.lng ?: return@sortedBy Double.MAX_VALUE
+            haversineKm(userLat, userLng, lat, lng)
         }
     }
 }

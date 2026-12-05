@@ -35,6 +35,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import org.umn.yumi.R
 import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.data.model.jarakDari
@@ -50,6 +61,32 @@ fun HomeNearby(
     viewModel: NearbyViewModel = viewModel(),
 ) {
     val uiState = viewModel.uiState
+    val context = LocalContext.current
+
+    // Minta izin lokasi saat Nearby dibuka, lalu kirim GPS ke ViewModel.
+    val izinLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { hasil ->
+        if (hasil.values.any { it }) {
+            ambilLokasiGps(context) { lat, lng -> viewModel.updateUserLocation(lat, lng) }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val punya = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (punya) {
+            ambilLokasiGps(context) { lat, lng -> viewModel.updateUserLocation(lat, lng) }
+        } else {
+            izinLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                )
+            )
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -366,12 +403,12 @@ fun HomeNearby(
                         )
                     }
                     items(state.fallback) { resto ->
-                        RestoCardBox(resto)
+                        RestoCardBox(resto, viewModel.userLat, viewModel.userLng)
                     }
                 }
 
-                is NearbyUiState.Success -> items(state.restos) { resto ->
-                    RestoCardBox(resto)
+                is NearbyUiState.Success -> items(viewModel.sortedByDistance()) { resto ->
+                    RestoCardBox(resto, viewModel.userLat, viewModel.userLng)
                 }
             }
         }
@@ -383,7 +420,7 @@ fun HomeNearby(
  * offline, jadi tampilannya identik di kedua kasus.
  */
 @Composable
-private fun RestoCardBox(resto: Restaurant) {
+private fun RestoCardBox(resto: Restaurant, userLat: Double, userLng: Double) {
     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
         NearbyRestaurantCardItem(
             // URL dari Storage menang; kalau belum diupload, jatuh ke
@@ -393,10 +430,10 @@ private fun RestoCardBox(resto: Restaurant) {
                 ?: LocalRestoImages.forName(resto.name),
             title = resto.name,
             category = resto.category,
-            price = resto.priceRange,
+            price = resto.priceText,
             hours = resto.openingHours,
             location = resto.location,
-            distance = resto.jarakDari(),
+            distance = resto.jarakDari(userLat, userLng),
             rating = resto.ratingText,
             viewers = resto.viewersText,
             tags = resto.tags,
@@ -732,4 +769,13 @@ private fun HomeNearbyPreview() {
             )
         }
     }
+}
+
+@SuppressLint("MissingPermission")
+private fun ambilLokasiGps(context: android.content.Context, onDapat: (Double, Double) -> Unit) {
+    val client = LocationServices.getFusedLocationProviderClient(context)
+    client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
+        .addOnSuccessListener { loc ->
+            if (loc != null) onDapat(loc.latitude, loc.longitude)
+        }
 }

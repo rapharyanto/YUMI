@@ -1,29 +1,25 @@
 -- =====================================================================
--- YUMI - Phase 1: isi image_url setelah gambar diupload ke Storage
+-- YUMI: isi image_url setelah gambar diupload ke Storage
 --
 -- LANGKAH:
--- 1. Dashboard -> Storage -> New bucket -> nama "restaurants",
---    centang "Public bucket".
--- 2. Upload 7 file ini dari app/src/main/res/drawable/:
---      kopi_kenangan_food.jpg, kwetiau_aho.png, mekdi.png,
---      podjok_nusantara.png, warton.png, five_monkeys.png, bu_yudhi.png
--- 3. Ganti :BASE di bawah dengan URL bucket kamu. Bentuknya:
---      https://<PROJECT_REF>.supabase.co/storage/v1/object/public/restaurants/
---    PROJECT_REF project lu: iqahnddcwgivhwvmrxvv
---    :BASE di bawah SUDAH diisi dengan URL bucket project itu.
--- 4. Run.
+-- 1. Dashboard -> Storage -> New bucket -> nama "restaurants", centang "Public bucket".
+-- 2. Upload file yang dipakai (ambil dari app/src/main/res/drawable/):
+--      kopi_kenangan_food.jpg  -> Kopi Kenangan
+--      mekdi.png               -> McDonald's (Rotunda/Bolsena) dan McDonald's (SDC)
+--      bu_yudhi.png            -> Kedai Sambal Cobek Bu Yudhi
+--    File lain (kwetiau_aho, podjok_nusantara, warton, five_monkeys) belum punya
+--    resto di database. Upload nanti kalau resto itu ditambahkan.
+-- 3. Jalankan file ini. Match memakai NAMA, bukan id, karena id bisa berubah.
 -- =====================================================================
 
-update public.restaurants
-set image_url = case id
-    when 1 then 'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/' || 'kopi_kenangan_food.jpg'
-    when 2 then 'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/' || 'kwetiau_aho.png'
-    when 3 then 'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/' || 'mekdi.png'
-    when 4 then 'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/' || 'podjok_nusantara.png'
-    when 5 then 'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/' || 'warton.png'
-    when 6 then 'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/' || 'five_monkeys.png'
-    when 7 then 'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/' || 'bu_yudhi.png'
-    end
-where id between 1 and 7;
+update public.restaurants r
+set image_url = v.url
+from (values
+    ('Kopi Kenangan',                 'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/kopi_kenangan_food.jpg'),
+    ('McDonald''s (Rotunda/Bolsena)', 'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/mekdi.png'),
+    ('McDonald''s (SDC)',             'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/mekdi.png'),
+    ('Kedai Sambal Cobek Bu Yudhi',   'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/bu_yudhi.png')
+) as v(name, url)
+where r.name = v.name;
 
-select id, name, image_url from public.restaurants order by id;
+select id, name, image_url from public.restaurants where image_url is not null order by id;

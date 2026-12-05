@@ -13,13 +13,32 @@ data class Restaurant(
     @SerialName("image_url")
     val imageUrl: String? = null,
 
+    /** Kolom lama, sudah tidak dipakai. Dibiarkan nullable untuk kompatibilitas. */
     @SerialName("price_range")
-    val priceRange: String,
+    val priceRange: String? = null,
+
+    @SerialName("price_min")
+    val priceMin: Int? = null,
+
+    @SerialName("price_max")
+    val priceMax: Int? = null,
 
     @SerialName("opening_hours")
     val openingHours: String,
 
     val location: String,
+
+    val address: String? = null,
+    val phone: String? = null,
+
+    @SerialName("is_halal")
+    val isHalal: Boolean = false,
+
+    @SerialName("osm_id")
+    val osmId: String? = null,
+
+    val source: String = "manual",
+
     val rating: Double,
     val viewers: Int = 0,
 
@@ -30,6 +49,19 @@ data class Restaurant(
 
     val localImageRes: Int? = null,
 ) {
+    /** Teks harga untuk UI, contoh "Rp15.000 - Rp45.000". Dibentuk dari price_min/price_max. */
+    val priceText: String
+        get() {
+            val min = priceMin
+            val max = priceMax
+            return when {
+                min != null && max != null && min != max -> "${min.rupiah()} - ${max.rupiah()}"
+                min != null -> min.rupiah()
+                max != null -> max.rupiah()
+                else -> priceRange ?: "Belum ada info harga"
+            }
+        }
+
     val ratingText: String
         get() = String.format(Locale.US, "%.1f", rating)
 
@@ -43,3 +75,7 @@ data class Restaurant(
     val imageModel: Any?
         get() = imageUrl ?: localImageRes
 }
+
+/** 15000 -> "Rp15.000" */
+private fun Int.rupiah(): String =
+    "Rp" + toString().reversed().chunked(3).joinToString(".").reversed()

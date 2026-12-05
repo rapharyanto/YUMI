@@ -174,34 +174,43 @@ fun AppNavigation(
             }
         }
 
-        // 8. Peta -- fitur belum dibangun (rencana: Google Maps API)
+        // 8. Peta kuliner (OSM + rute dari lokasi user)
         composable("map") {
             LayarDenganBottomNav(
                 menuAktif = "peta",
                 onPilihRoute = pindahKe,
             ) { padding ->
+                val mapViewModel: org.umn.yumi.ui.viewmodel.NearbyViewModel = viewModel()
+                var terpilih by remember { mutableStateOf<org.umn.yumi.data.model.Restaurant?>(null) }
+                val daftar = when (val s = mapViewModel.uiState) {
+                    is org.umn.yumi.ui.viewmodel.NearbyUiState.Success -> s.restos
+                    is org.umn.yumi.ui.viewmodel.NearbyUiState.Error -> s.fallback
+                    else -> emptyList()
+                }
                 Box(modifier = Modifier.padding(padding)) {
-                    ComingSoonScreen(
-                        judul = "Peta Kuliner",
-                        penjelasan = "Melihat resto di sekitar kamu lewat peta nyata.\n" +
-                            "Fitur ini menunggu integrasi Google Maps API.",
+                    org.umn.yumi.ui.screens.RestoMapScreen(
+                        restos = daftar,
+                        selected = terpilih,
+                        onSelect = { terpilih = it },
                     )
                 }
             }
         }
 
-        // 9. Voice AI -- fitur belum dibangun (rencana: Gemini API)
+        // 9. Voice AI (SpeechRecognizer + Gemini + TTS)
         composable("voice") {
             LayarDenganBottomNav(
                 menuAktif = "voice_ai",
                 onPilihRoute = pindahKe,
             ) { padding ->
+                val daftarViewModel: org.umn.yumi.ui.viewmodel.NearbyViewModel = viewModel()
+                val daftar = when (val s = daftarViewModel.uiState) {
+                    is org.umn.yumi.ui.viewmodel.NearbyUiState.Success -> s.restos
+                    is org.umn.yumi.ui.viewmodel.NearbyUiState.Error -> s.fallback
+                    else -> emptyList()
+                }
                 Box(modifier = Modifier.padding(padding)) {
-                    ComingSoonScreen(
-                        judul = "Voice Assistant",
-                        penjelasan = "Minta rekomendasi makanan pakai suara.\n" +
-                            "Fitur ini menunggu integrasi Gemini API.",
-                    )
+                    org.umn.yumi.ui.screens.VoiceAiScreen(restos = daftar)
                 }
             }
         }
