@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Membuka YUMI…</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #FFFBEB; color: #3D2923;
+           display: flex; min-height: 100vh; align-items: center; justify-content: center;
+           margin: 0; text-align: center; padding: 24px; }
+    .kartu { max-width: 360px; }
+    .logo { font-size: 40px; font-weight: 800; color: #A51C1C; letter-spacing: 2px; }
+    a.tombol { display: inline-block; margin-top: 18px; padding: 14px 26px; border-radius: 14px;
+               background: #A51C1C; color: #fff; text-decoration: none; font-weight: 700; }
+    p { color: #806F63; font-size: 14px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="kartu">
+    <div class="logo">YUMI</div>
+    <p>Mengalihkan ke aplikasi YUMI…</p>
+    <a class="tombol" id="buka" href="#">Buka di aplikasi</a>
+    <p id="pesan" style="display:none">
+      Aplikasi YUMI belum terpasang di perangkat ini.
+    </p>
+  </div>
+  <script>
+    // /resto/<id>  ->  yumi://resto/<id>
+    var bagian = location.pathname.split("/").filter(Boolean); // ["resto", "46"]
+    var id = bagian.length > 1 ? bagian[1] : "";
+    var tautan = "yumi://resto/" + id;
+
+    document.getElementById("buka").href = tautan;
+    window.location.href = tautan;
+
+    // Kalau 1,2 detik tidak pindah, kemungkinan app belum terpasang.
+    setTimeout(function () {
+      document.getElementById("pesan").style.display = "block";
+    }, 1200);
+  </script>
+</body>
+</html>

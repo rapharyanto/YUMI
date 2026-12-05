@@ -1,6 +1,7 @@
 package org.umn.yumi.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,18 +23,28 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import org.umn.yumi.R
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.umn.yumi.data.model.RestoDetailData
+import org.umn.yumi.data.model.Ulasan
 import org.umn.yumi.ui.viewmodel.DetailViewModel
 
 private val RestoRed = Color(0xFFA51C1C)
@@ -58,13 +70,59 @@ private val RestoSoftRed = Color(0xFFF8E8E1)
 
 @Composable
 fun DetailRestoScreen(
-    restoName: String = "Bakso Solo Samrat",
+    restoId: Int,
     onBack: () -> Unit = {},
     onNavigate: (String) -> Unit = {},
+    onBagikan: (String) -> Unit = {},
+    tersimpan: Boolean = false,
+    onBookmark: () -> Unit = {},
     viewModel: DetailViewModel = viewModel(),
 ) {
     var selectedTab by viewModel::selectedTab
-    val resto = viewModel.getRestoData(restoName)
+    var tampilUlasan by remember { mutableStateOf(false) }
+
+    // Jarak dihitung dari posisi user saat ini (GPS), bukan angka karangan.
+    val posisi = rememberPosisiUser()
+    LaunchedEffect(restoId, posisi.lat, posisi.lng) {
+        viewModel.muat(restoId, posisi.lat, posisi.lng)
+    }
+
+    val resto = viewModel.resto
+
+    // Selama data dari Supabase belum turun, tampilkan indikator — bukan
+    // resto contoh seperti versi lama.
+    if (resto == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(RestoCream),
+            contentAlignment = Alignment.Center
+        ) {
+            if (viewModel.memuat) {
+                CircularProgressIndicator(color = RestoRed)
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = viewModel.pesanGalat ?: "Restoran tidak ditemukan",
+                        color = RestoText,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Text(
+                        text = "Kembali",
+                        color = RestoRed,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { onBack() }
+                    )
+                }
+            }
+        }
+        return
+    }
 
     Scaffold(
         containerColor = RestoCream,
@@ -184,14 +242,14 @@ fun DetailRestoScreen(
 
                     RestoHeaderAction(
                         icon = "↗",
-                        onClick = { onNavigate("share") }
+                        onClick = { onBagikan(resto.name) }
                     )
 
                     Spacer(Modifier.width(8.dp))
 
                     RestoHeaderAction(
-                        icon = "♡",
-                        onClick = { onNavigate("bookmark") }
+                        icon = if (tersimpan) "♥" else "♡",
+                        onClick = onBookmark
                     )
                 }
             }
@@ -468,7 +526,7 @@ fun DetailRestoScreen(
                     Spacer(Modifier.height(9.dp))
 
                     Text(
-                        text = "${resto.reviewCount} ulasan terpercaya  •  Lihat ulasan",
+                        text = "${resto.penonton}  •  Lihat info",
                         color = RestoRed,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -573,75 +631,131 @@ fun DetailRestoScreen(
                         }
 
                         "Review & Foto" -> {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = RestoWhite
-                                ),
-                                elevation = CardDefaults.cardElevation(
-                                    defaultElevation = 1.dp
-                                )
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+
+                                // Ringkasan rating dari database + tombol tulis ulasan.
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = RestoWhite
+                                    ),
+                                    elevation = CardDefaults.cardElevation(
+                                        defaultElevation = 1.dp
+                                    )
                                 ) {
                                     Row(
+                                        modifier = Modifier.padding(15.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Image(
-                                            painter = painterResource(
-                                                R.drawable.avatar_sarah
-                                            ),
-                                            contentDescription = "Sarah A.",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(CircleShape)
-                                        )
-
-                                        Spacer(Modifier.width(10.dp))
-
-                                        Column(
-                                            modifier = Modifier.weight(1f)
-                                        ) {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "Sarah A.",
-                                                color = RestoText,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold
+                                                text = "★ ${resto.rating}",
+                                                fontSize = 21.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFF805416)
                                             )
 
                                             Text(
-                                                text = "Pengunjung • Foodies",
-                                                color = RestoMuted,
-                                                fontSize = 10.sp
+                                                text = if (viewModel.ulasan.isEmpty()) {
+                                                    "Belum ada ulasan dari user"
+                                                } else {
+                                                    val rata = viewModel.rataUlasan ?: 0.0
+                                                    "${viewModel.ulasan.size} ulasan user • rata-rata " +
+                                                        String.format("%.1f", rata)
+                                                },
+                                                fontSize = 10.sp,
+                                                color = RestoMuted
                                             )
                                         }
 
-                                        Text(
-                                            text = "★ ${resto.rating}",
-                                            color = Color(0xFF805416),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        Surface(
+                                            color = RestoRed,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.clickable { tampilUlasan = true }
+                                        ) {
+                                            Text(
+                                                text = "Tulis Ulasan",
+                                                color = RestoWhite,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(
+                                                    horizontal = 14.dp,
+                                                    vertical = 9.dp
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(Modifier.height(10.dp))
+
+                                when {
+                                    viewModel.memuatUlasan -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 18.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = RestoRed,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
                                     }
 
-                                    Spacer(Modifier.height(12.dp))
+                                    viewModel.ulasan.isEmpty() -> {
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(16.dp),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = RestoWhite
+                                            ),
+                                            elevation = CardDefaults.cardElevation(
+                                                defaultElevation = 1.dp
+                                            )
+                                        ) {
+                                            Column(modifier = Modifier.padding(16.dp)) {
+                                                Text(
+                                                    text = "Belum ada ulasan",
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = RestoText
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = "Jadilah yang pertama mengulas resto ini. " +
+                                                        "Tekan tombol Tulis Ulasan di atas.",
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 16.sp,
+                                                    color = RestoMuted
+                                                )
+                                            }
+                                        }
+                                    }
 
-                                    Text(
-                                        text = "“${resto.review}”",
-                                        color = RestoText,
-                                        fontSize = 13.sp,
-                                        lineHeight = 21.sp
-                                    )
+                                    else -> {
+                                        viewModel.ulasan.forEach { ulasan ->
+                                            KartuUlasan(ulasan)
+                                            Spacer(Modifier.height(8.dp))
+                                        }
+                                    }
+                                }
 
-                                    Spacer(Modifier.height(10.dp))
-
-                                    Text(
-                                        text = "Membantu  •  ${resto.reviewCount} ulasan",
-                                        color = RestoMuted,
-                                        fontSize = 10.sp
+                                if (tampilUlasan) {
+                                    DialogTulisUlasan(
+                                        mengirim = viewModel.mengirimUlasan,
+                                        onTutup = { tampilUlasan = false },
+                                        onKirim = { bintang, komentar ->
+                                            viewModel.kirimUlasan(
+                                                restoId = resto.id,
+                                                rating = bintang,
+                                                komentar = komentar
+                                            ) { sukses ->
+                                                if (sukses) tampilUlasan = false
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -688,7 +802,7 @@ fun DetailRestoScreen(
                                     RestoInfoLine(
                                         icon = "★",
                                         title = "Rating ${resto.rating}/5",
-                                        subtitle = "${resto.reviewCount} ulasan"
+                                        subtitle = resto.penonton,
                                     )
                                 }
                             }
@@ -811,75 +925,245 @@ private fun RestoMenuCard(
             defaultElevation = 2.dp
         )
     ) {
-        Row(
-            modifier = Modifier.padding(11.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(14.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 104.dp, height = 112.dp)
-                    .clip(RoundedCornerShape(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    painter = painterResource(resto.image),
-                    contentDescription = resto.menuName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                Surface(
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp),
-                    color = RestoRed,
-                    shape = RoundedCornerShape(6.dp)
+                        .size(width = 104.dp, height = 112.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                ) {
+                    Image(
+                        painter = painterResource(resto.image),
+                        contentDescription = resto.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = "Favorit",
-                        color = RestoWhite,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(
-                            horizontal = 7.dp,
-                            vertical = 4.dp
-                        )
+                        text = "Kisaran harga",
+                        fontSize = 11.sp,
+                        color = RestoMuted
+                    )
+
+                    Spacer(Modifier.height(3.dp))
+
+                    Text(
+                        text = resto.priceRange,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = RestoRed
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    RestoStatusChip(
+                        text = if (resto.isHalal) "✓ Halal" else "Halal belum terverifikasi",
+                        background = if (resto.isHalal) RestoGreen else RestoSoftRed,
+                        foreground = if (resto.isHalal) RestoGreenText else RestoRed
                     )
                 }
             }
 
-            Spacer(Modifier.width(12.dp))
+            if (resto.tags.isNotEmpty()) {
+                Spacer(Modifier.height(13.dp))
 
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
                 Text(
-                    text = resto.menuName,
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp,
+                    text = "Ciri khas & fasilitas",
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = RestoText
                 )
 
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(7.dp))
 
-                Text(
-                    text = resto.menuDescription,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    color = RestoMuted,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(Modifier.height(9.dp))
-
-                Text(
-                    text = resto.menuPrice,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = RestoRed
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    resto.tags.forEach { tag ->
+                        RestoStatusChip(
+                            text = tag,
+                            background = RestoSoftRed,
+                            foreground = RestoRed
+                        )
+                    }
+                }
             }
+
+            Spacer(Modifier.height(11.dp))
+
+            Text(
+                text = "Menu rinci belum tersedia di database YUMI.",
+                fontSize = 10.sp,
+                color = RestoMuted
+            )
         }
     }
+}
+
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+fun DetailRestoScreenPreview() {
+    DetailRestoScreen(
+        restoId = 1,
+        onBack = {},
+        onNavigate = {}
+    )
+}
+
+
+/** Satu kartu ulasan user untuk resto ini. */
+@Composable
+private fun KartuUlasan(u: Ulasan) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = RestoWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(32.dp),
+                    color = RestoSoftRed,
+                    shape = CircleShape
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = u.username.trim().take(1).uppercase().ifBlank { "U" },
+                            color = RestoRed,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(9.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = u.username,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = RestoText
+                    )
+                    Text(
+                        text = u.tanggalTeks,
+                        fontSize = 10.sp,
+                        color = RestoMuted
+                    )
+                }
+
+                Text(
+                    text = "★ " + String.format("%.1f", u.rating),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF805416)
+                )
+            }
+
+            Spacer(Modifier.height(9.dp))
+
+            Text(
+                text = u.komentar,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                color = RestoText
+            )
+        }
+    }
+}
+
+/** Dialog untuk menulis ulasan: pilih bintang lalu tulis komentar. */
+@Composable
+private fun DialogTulisUlasan(
+    mengirim: Boolean,
+    onTutup: () -> Unit,
+    onKirim: (Double, String) -> Unit
+) {
+    var bintang by remember { mutableStateOf(5) }
+    var komentar by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = { if (!mengirim) onTutup() },
+        title = {
+            Text(
+                text = "Tulis Ulasan",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = RestoText
+            )
+        },
+        text = {
+            Column {
+                Text(text = "Rating", fontSize = 11.sp, color = RestoMuted)
+
+                Spacer(Modifier.height(4.dp))
+
+                Row {
+                    (1..5).forEach { i ->
+                        Text(
+                            text = if (i <= bintang) "★" else "☆",
+                            fontSize = 26.sp,
+                            color = Color(0xFFF99C10),
+                            modifier = Modifier
+                                .clickable { bintang = i }
+                                .padding(horizontal = 2.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Text(text = "Ulasan", fontSize = 11.sp, color = RestoMuted)
+
+                Spacer(Modifier.height(4.dp))
+
+                OutlinedTextField(
+                    value = komentar,
+                    onValueChange = { komentar = it },
+                    placeholder = {
+                        Text("Bagaimana rasa dan suasananya?", fontSize = 12.sp)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(110.dp),
+                    textStyle = TextStyle(fontSize = 12.sp)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onKirim(bintang.toDouble(), komentar) },
+                enabled = !mengirim && komentar.isNotBlank()
+            ) {
+                if (mengirim) {
+                    CircularProgressIndicator(
+                        color = RestoRed,
+                        modifier = Modifier.size(16.dp)
+                    )
+                } else {
+                    Text("Kirim", color = RestoRed, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onTutup, enabled = !mengirim) {
+                Text("Batal", color = RestoMuted)
+            }
+        }
+    )
 }

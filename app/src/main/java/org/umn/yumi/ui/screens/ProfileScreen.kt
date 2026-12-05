@@ -1,6 +1,15 @@
 package org.umn.yumi.ui.screens
 
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -34,7 +44,11 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +62,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +75,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.umn.yumi.data.model.*
+import org.umn.yumi.data.repository.Tersimpan
+import org.umn.yumi.ui.screens.homepage.LocalRestoImages
 import org.umn.yumi.ui.viewmodel.ProfileViewModel
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -85,6 +106,7 @@ private val PfCard = Color.White
 fun ProfileScreen(
     modifier: Modifier = Modifier,
     fotoProfil: String? = "foto_profil",
+    onBukaResto: (Int) -> Unit = {},
     viewModel: ProfileViewModel = viewModel(),
 ) {
 
@@ -106,8 +128,34 @@ fun ProfileScreen(
         context.startActivity(Intent.createChooser(intent, "Bagikan profil"))
     }
 
+    // Setiap kali user menambah/menghapus bookmark dari Beranda, daftar ini
+    // dimuat ulang dari database.
+    val jumlahBookmark = Tersimpan.id.size
+    LaunchedEffect(jumlahBookmark) { viewModel.muatTersimpan() }
+    // Setiap kali halaman profil dibuka lagi (mis. setelah menulis ulasan),
+    // username, daftar tersimpan, dan riwayat disegarkan dari database.
+    LaunchedEffect(Unit) {
+        viewModel.muatProfil()
+        viewModel.muatRiwayat()
+    }
+
     val daftarTersimpan = viewModel.daftarTersimpan
-    val daftarRiwayat = viewModel.daftarRiwayat
+    val memuatTersimpan = viewModel.memuatTersimpan
+    val ulasanSaya = viewModel.ulasanSaya
+    val memuatRiwayat = viewModel.memuatRiwayat
+
+    var tampilGantiNama by remember { mutableStateOf(false) }
+
+    // Pemilih foto dari galeri. Hasilnya diperkecil ke 256 px lalu disimpan
+    // sebagai base64 di kolom avatar_base64 tabel profiles.
+    val pemilihFoto = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val base64 = uriKeBase64(context, uri)
+            if (base64 != null) viewModel.gantiFoto(base64)
+        }
+    }
     val namaFilter = viewModel.namaFilter
     val tersimpanTampil = viewModel.tersimpanTampil
     val jumlahFilter = viewModel.jumlahFilter
@@ -130,7 +178,20 @@ fun ProfileScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item { HeaderRow(onShare = bagikanProfil, onSetelan = { tampilSetelan = true }) }
-                item { ProfilInfo(fotoProfil) }
+                item {
+                    ProfilInfo(
+                        username = viewModel.usernameTeks,
+                        email = viewModel.emailTeks,
+                        jumlahTersimpan = daftarTersimpan.size,
+                        jumlahUlasan = ulasanSaya.size,
+                        onGantiNama = { tampilGantiNama = true },
+                        onGantiFoto = {
+                            pemilihFoto.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                    )
+                }
                 item { AchievementCard(onLihatSemua = { tampilPencapaian = true }) }
                 item {
                     TabUtama(
@@ -153,16 +214,72 @@ fun ProfileScreen(
                             }
                         }
                     }
-                    items(tersimpanTampil, key = { it.nama }) { RestoCard(it) }
+                    if (memuatTersimpan && daftarTersimpan.isEmpty()) {
+                        item {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = PfMerah)
+                            }
+                        }
+                    }
+
+                    if (!memuatTersimpan && daftarTersimpan.isEmpty()) {
+                        item { KartuKosongTersimpan() }
+                    }
+
+                    items(tersimpanTampil, key = { it.id }) { resto ->
+                        RestoCardAsli(
+                            r = resto,
+                            onClick = { onBukaResto(resto.id) },
+                            onHapus = { viewModel.hapusTersimpan(resto.id) }
+                        )
+                    }
                 } else {
 
-                    items(daftarRiwayat, key = { it.nama + it.tanggal }) { RiwayatCard(it) }
+                    if (memuatRiwayat && ulasanSaya.isEmpty()) {
+                        item {
+                            Box(
+                                Modifier.fillMaxWidth().padding(vertical = 30.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = PfMerah)
+                            }
+                        }
+                    }
+
+                    if (!memuatRiwayat && ulasanSaya.isEmpty()) {
+                        item { KartuKosongRiwayat() }
+                    }
+
+                    items(ulasanSaya, key = { it.id ?: it.hashCode().toLong() }) { u ->
+                        KartuUlasanProfil(
+                            u = u,
+                            namaResto = viewModel.namaResto[u.restaurantId]
+                                ?: "Resto #${u.restaurantId}"
+                        )
+                    }
                 }
 
                 item { Spacer(Modifier.height(16.dp)) }
             }
         }
 
+
+        if (tampilGantiNama) {
+            DialogGantiNama(
+                namaAwal = viewModel.usernameTeks,
+                menyimpan = viewModel.menyimpanProfil,
+                onTutup = { tampilGantiNama = false },
+                onSimpan = { nama ->
+                    viewModel.simpanProfil(nama, viewModel.avatarBase64)
+                    tampilGantiNama = false
+                }
+            )
+        }
 
         if (tampilPencapaian) SheetPencapaian(viewModel.daftarPencapaian, onTutup = { tampilPencapaian = false })
         if (tampilNotif) SheetNotifikasi(viewModel.daftarNotif, onTutup = { tampilNotif = false })
@@ -231,23 +348,67 @@ fun HeaderRow(onShare: () -> Unit, onSetelan: () -> Unit) {
 
 
 @Composable
-fun ProfilInfo(fotoProfil: String?) {
+fun ProfilInfo(
+    username: String,
+    email: String?,
+    jumlahTersimpan: Int,
+    jumlahUlasan: Int,
+    onGantiNama: () -> Unit,
+    onGantiFoto: () -> Unit
+) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(170.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
-            FotoAtauGradasi(fotoProfil, Modifier.size(150.dp).clip(CircleShape))
+        Box(
+            Modifier.size(170.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(contentAlignment = Alignment.BottomEnd) {
+                AvatarPengguna(ukuran = 150.dp, onClick = onGantiFoto)
+
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(PfMerah)
+                        .clickable { onGantiFoto() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Edit, "Ganti foto",
+                        tint = Color.White, modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
+
         Spacer(Modifier.height(12.dp))
-        Text(
-            "Pencinta sambal terasi & manual brew coffee ☕ | 48 resto dikunjungi | 19 review ditulis",
-            fontSize = 12.sp, color = PfMuted, textAlign = TextAlign.Center, lineHeight = 18.sp,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                username,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = PfInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                Icons.Filled.Edit, "Ganti username",
+                tint = PfMerah,
+                modifier = Modifier.size(16.dp).clickable { onGantiNama() }
+            )
+        }
+
+        if (!email.isNullOrBlank()) {
+            Text(email, fontSize = 11.sp, color = PfMuted)
+        }
+
         Spacer(Modifier.height(14.dp))
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Statistik("48", "Dikunjungi", PfInk)
-            Statistik("26", "Disimpan", PfInk)
-            Statistik("19", "Review", PfInk)
-            Statistik("3.4k", "Pembaca", PfOranyeMerah)
+            Statistik("$jumlahTersimpan", "Disimpan", PfInk)
+            Statistik("$jumlahUlasan", "Review", PfOranyeMerah)
         }
     }
 }
@@ -339,12 +500,25 @@ fun ChipFilter(teks: String, aktif: Boolean, onClick: () -> Unit) {
 }
 
 
+/**
+ * Kartu resto tersimpan. Datanya langsung dari tabel `restaurants`, bukan
+ * daftar contoh — jadi nama, alamat, kategori, harga, dan rating selalu asli.
+ */
 @Composable
-fun RestoCard(r: Resto) {
+fun RestoCardAsli(
+    r: Restaurant,
+    onClick: () -> Unit = {},
+    onHapus: () -> Unit = {}
+) {
     KartuPutih {
-        Row(Modifier.padding(12.dp)) {
+        Row(
+            Modifier
+                .padding(12.dp)
+                .clickable { onClick() },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             FotoAtauGradasi(
-                r.foto ?: namaFoto(r.nama),
+                namaFoto(r.name),
                 Modifier.size(width = 84.dp, height = 96.dp).clip(RoundedCornerShape(12.dp)),
                 warna = listOf(Color(0xFFD9A066), Color(0xFF7A4A21))
             ) {
@@ -354,43 +528,57 @@ fun RestoCard(r: Resto) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Filled.Star, null, tint = PfRating, modifier = Modifier.size(12.dp))
-                    Text(r.rating, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PfInk)
+                    Text(r.ratingText, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PfInk)
                 }
             }
+
             Spacer(Modifier.width(12.dp))
+
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.Top) {
                     Text(
-                        r.nama, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = PfInk,
+                        r.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = PfInk,
                         modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
-                    Icon(Icons.Filled.Bookmark, null, tint = PfMerah, modifier = Modifier.size(20.dp))
+                    Icon(
+                        Icons.Filled.Bookmark, "Hapus dari tersimpan", tint = PfMerah,
+                        modifier = Modifier.size(20.dp).clickable { onHapus() }
+                    )
                 }
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Place, null, tint = PfMuted, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(r.lokasi, fontSize = 11.sp, color = PfMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        r.address ?: r.location, fontSize = 11.sp, color = PfMuted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
                 }
+
                 Spacer(Modifier.height(6.dp))
+
                 Text(
-                    r.tag, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = PfMerah,
+                    r.category, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = PfMerah,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(PfKrim)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 )
+
                 Spacer(Modifier.height(8.dp))
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        r.info, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
-                        color = if (r.info.startsWith("Buka sekarang")) PfOranyeMerah else PfMuted
+                        r.priceText, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f), color = PfMuted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Row(
                         Modifier.clip(RoundedCornerShape(20.dp)).background(PfKrim)
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(r.aksiIcon, null, tint = PfMerah, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Filled.Star, null, tint = PfRating, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(r.aksi, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PfMerah)
+                        Text(r.ratingText, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PfInk)
                     }
                 }
             }
@@ -398,45 +586,28 @@ fun RestoCard(r: Resto) {
     }
 }
 
-
+/** Ditampilkan saat user belum menyimpan resto apa pun. */
 @Composable
-fun RiwayatCard(k: Kunjungan) {
+fun KartuKosongTersimpan() {
     KartuPutih {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(PfKrim),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Outlined.History, null, tint = PfMerah, modifier = Modifier.size(22.dp)) }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(k.nama, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = PfInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(k.tanggal, fontSize = 11.sp, color = PfMuted)
-                Spacer(Modifier.height(6.dp))
-                Row {
-                    repeat(5) { i ->
-                        Icon(
-                            Icons.Filled.Star, null,
-                            tint = if (i < k.bintang) PfRating else PfBayangan,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(k.catatan, fontSize = 12.sp, color = PfInk, lineHeight = 17.sp)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    if (k.sudahReview) "Review ditulis" else "Belum direview",
-                    fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (k.sudahReview) PfOranyeMerah else PfMerah,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                        .background(if (k.sudahReview) PfKrim else PfKrim)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 34.dp, horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Outlined.BookmarkAdd, null, tint = PfMuted, modifier = Modifier.size(34.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Belum ada resto tersimpan", fontSize = 14.sp,
+                fontWeight = FontWeight.Bold, color = PfInk
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Tekan ikon bookmark di kartu resto pada Beranda untuk menyimpannya di sini.",
+                fontSize = 11.sp, color = PfMuted, textAlign = TextAlign.Center
+            )
         }
     }
 }
-
 
 @Composable
 private fun KartuPutih(konten: @Composable ColumnScope.() -> Unit) {
@@ -557,4 +728,141 @@ fun BarisSwitch(judul: String, deskripsi: String, aktif: Boolean, onUbah: (Boole
             colors = SwitchDefaults.colors(checkedTrackColor = PfMerah, checkedThumbColor = Color.White)
         )
     }
+}
+
+/** Satu baris riwayat kunjungan = satu ulasan yang pernah user tulis. */
+@Composable
+fun KartuUlasanProfil(u: Ulasan, namaResto: String) {
+    KartuPutih {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(PfKrim),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Outlined.History, null, tint = PfMerah, modifier = Modifier.size(22.dp))
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(Modifier.weight(1f)) {
+                Text(
+                    namaResto,
+                    fontSize = 15.sp, fontWeight = FontWeight.Bold, color = PfInk,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(u.tanggalTeks, fontSize = 11.sp, color = PfMuted)
+
+                Spacer(Modifier.height(6.dp))
+
+                Row {
+                    repeat(5) { i ->
+                        Icon(
+                            Icons.Filled.Star, null,
+                            tint = if (i < u.rating.toInt()) PfRating else PfBayangan,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                Text(u.komentar, fontSize = 12.sp, color = PfInk, lineHeight = 17.sp)
+            }
+        }
+    }
+}
+
+/** Akun baru belum punya ulasan, jadi riwayat memang kosong. */
+@Composable
+fun KartuKosongRiwayat() {
+    KartuPutih {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 34.dp, horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Outlined.History, null, tint = PfMuted, modifier = Modifier.size(34.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Belum ada riwayat", fontSize = 14.sp,
+                fontWeight = FontWeight.Bold, color = PfInk
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Riwayat kunjungan terisi otomatis setiap kali kamu menulis ulasan di halaman detail resto.",
+                fontSize = 11.sp, color = PfMuted, textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+/** Dialog ganti username. */
+@Composable
+fun DialogGantiNama(
+    namaAwal: String,
+    menyimpan: Boolean,
+    onTutup: () -> Unit,
+    onSimpan: (String) -> Unit
+) {
+    var teks by remember { mutableStateOf(namaAwal) }
+
+    AlertDialog(
+        onDismissRequest = { if (!menyimpan) onTutup() },
+        title = { Text("Ganti Username", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PfInk) },
+        text = {
+            OutlinedTextField(
+                value = teks,
+                onValueChange = { teks = it },
+                singleLine = true,
+                label = { Text("Username", fontSize = 11.sp) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSimpan(teks) },
+                enabled = !menyimpan && teks.isNotBlank()
+            ) {
+                if (menyimpan) {
+                    CircularProgressIndicator(color = PfMerah, modifier = Modifier.size(16.dp))
+                } else {
+                    Text("Simpan", color = PfMerah, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onTutup, enabled = !menyimpan) {
+                Text("Batal", color = PfMuted)
+            }
+        }
+    )
+}
+
+/**
+ * Foto galeri -> base64. Diperkecil dulu ke maksimal 256 px dan dikompres
+ * JPEG 80% supaya kolom avatar_base64 tidak membengkak.
+ */
+fun uriKeBase64(context: Context, uri: Uri): String? = try {
+    val input = context.contentResolver.openInputStream(uri)
+    val bitmap = input?.use { BitmapFactory.decodeStream(it) }
+    if (bitmap == null) {
+        null
+    } else {
+        val sisiTerpanjang = maxOf(bitmap.width, bitmap.height).coerceAtLeast(1)
+        val skala = if (sisiTerpanjang > 256) 256f / sisiTerpanjang else 1f
+        val kecil = if (skala < 1f) {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * skala).toInt().coerceAtLeast(1),
+                (bitmap.height * skala).toInt().coerceAtLeast(1),
+                true
+            )
+        } else {
+            bitmap
+        }
+        val keluaran = ByteArrayOutputStream()
+        kecil.compress(Bitmap.CompressFormat.JPEG, 80, keluaran)
+        Base64.encodeToString(keluaran.toByteArray(), Base64.NO_WRAP)
+    }
+} catch (e: Exception) {
+    null
 }

@@ -16,8 +16,11 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,9 +40,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.umn.yumi.R
+import org.umn.yumi.ui.icons.BookmarkTerisi
 import org.umn.yumi.ui.screens.HomeNearby
 import org.umn.yumi.ui.theme.*
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.data.repository.Tersimpan
 import org.umn.yumi.ui.viewmodel.ForYouViewModel
 
 // Bentuk Wave Header
@@ -56,7 +61,7 @@ val HeaderWaveShape = GenericShape { size, _ ->
 }
 
 @Composable
-fun Header(modifier: Modifier = Modifier) {
+fun Header(modifier: Modifier = Modifier, onProfilClick: () -> Unit = {}) {
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -97,7 +102,7 @@ fun Header(modifier: Modifier = Modifier) {
                             modifier = Modifier.size(17.dp)
                         )
                         Text(
-                            text = "Jakarta Selatan",
+                            text = "Gading Serpong",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = YumiTextDark,
@@ -108,37 +113,22 @@ fun Header(modifier: Modifier = Modifier) {
                 }
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_notification),
-                    contentDescription = "Notification",
-                    modifier = Modifier.size(35.dp)
-                )
-
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(color = YumiNeutralGrey)
-                )
-            }
+            AvatarPengguna(ukuran = 36.dp, onClick = onProfilClick)
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeForYou(
     selectedTab: String = "For You",
     onTabSelected: (String) -> Unit = {},
-    onRestoClick: (String) -> Unit = {},
+    onRestoClick: (Int) -> Unit = {},
     onSeeAllClick: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
-    onShareClick: (String) -> Unit = {},
-    onBookmarkClick: (String) -> Unit = {},
-    bookmarkedItems: Set<String> = emptySet(),
+    onShareClick: (Int, String) -> Unit = { _, _ -> },
+    onBookmarkClick: (Int) -> Unit = {},
+    onProfilClick: () -> Unit = {},
     viewModel: ForYouViewModel = viewModel(),
 ) {
     Column(
@@ -146,7 +136,7 @@ fun HomeForYou(
             .fillMaxSize()
             .background(YumiCream)
     ) {
-        Header()
+        Header(onProfilClick = onProfilClick)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -228,11 +218,20 @@ fun HomeForYou(
             }
         }
 
+        val forYouList = viewModel.forYouList
+        val forYouDetailsList = viewModel.forYouDetailsList
+
+        // Tarik layar ke bawah untuk mengacak ulang rekomendasi dari database.
+        PullToRefreshBox(
+            isRefreshing = viewModel.menyegarkan,
+            onRefresh = { viewModel.acak(segarkan = true) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(1f),
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(top = 2.dp, bottom = 100.dp)
         ) {
@@ -427,12 +426,35 @@ fun HomeForYou(
                 }
             }
 
-            val forYouList = viewModel.forYouList
+            if (viewModel.memuat && forYouList.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = YumiRed)
+                    }
+                }
+            }
 
-            val forYouDetailsList = viewModel.forYouDetailsList
+            viewModel.pesanError?.let { pesan ->
+                item {
+                    Text(
+                        text = "Gagal memuat dari database: $pesan",
+                        color = YumiRed,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+            }
 
             forYouList.forEachIndexed { index, item ->
                 val details = forYouDetailsList[index]
+                // Baris database asli di balik kartu ini, dipakai untuk
+                // bookmark, share, dan membuka halaman detail.
+                val resto = viewModel.daftar.getOrNull(index)
                 item {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         RestaurantCardItem(
@@ -446,14 +468,15 @@ fun HomeForYou(
                             rating = details.rating,
                             viewers = details.viewers,
                             tags = details.tags,
-                            isBookmarked = bookmarkedItems.contains(item.second),
-                            onCardClick = { onRestoClick(item.second) },
-                            onShareClick = { onShareClick(item.second) },
-                            onBookmarkClick = { onBookmarkClick(item.second) }
+                            isBookmarked = resto != null && Tersimpan.berisi(resto.id),
+                            onCardClick = { resto?.let { onRestoClick(it.id) } },
+                            onShareClick = { resto?.let { onShareClick(it.id, it.name) } },
+                            onBookmarkClick = { resto?.let { onBookmarkClick(it.id) } }
                         )
                     }
                 }
             }
+        }
         }
     }
 }
@@ -682,12 +705,21 @@ fun RestaurantCardItem(
                     .clickable { onBookmarkClick() }
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_bookmark),
-                        contentDescription = "Bookmark",
-                        colorFilter = ColorFilter.tint(if (isBookmarked) YumiRed else YumiTextDark),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    if (isBookmarked) {
+                        // Sudah disimpan: ikon bookmark terisi (12 x 14.29 dp, #59413C)
+                        Image(
+                            imageVector = BookmarkTerisi,
+                            contentDescription = "Bookmark tersimpan",
+                            modifier = Modifier.size(width = 12.dp, height = 14.29.dp)
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_bookmark),
+                            contentDescription = "Simpan ke bookmark",
+                            colorFilter = ColorFilter.tint(YumiTextDark),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
