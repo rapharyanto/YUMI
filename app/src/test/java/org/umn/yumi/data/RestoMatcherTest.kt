@@ -111,4 +111,54 @@ class RestoMatcherTest {
     fun `ucapan tanpa nama resto tidak cocok dengan apa pun`() {
         assertTrue(RestoMatcher.cari("xyzzy qwerty", semua).isEmpty())
     }
+
+    /**
+     * Regresi: dulu hanya nama persis yang diuji, sehingga resto yang ratingnya
+     * rendah tetap tidak terbaca karena terpotong limit 30 di repository.
+     */
+    @Test
+    fun `setiap resto terbaca dari berbagai variasi kalimat`() {
+        val gagal = mutableListOf<String>()
+        nama.forEach { n ->
+            val tanpa = tanpaKurung(n)
+            listOf(
+                n,
+                tanpa,
+                n.lowercase(),
+                "mau makan di $tanpa",
+                "cari $tanpa",
+                "arahkan saya ke $tanpa",
+                "$tanpa dong",
+            ).forEach { ucapan ->
+                if (RestoMatcher.cari(ucapan, semua).none { it.name == n }) {
+                    gagal += "'$ucapan' tidak menemukan '$n'"
+                }
+            }
+        }
+        assertTrue("Gagal:\n${gagal.joinToString("\n")}", gagal.isEmpty())
+    }
+
+    /**
+     * Regresi: "angke" pernah cocok dengan potongan "angme" di ucapan
+     * "padang merdeka" karena toleransi 1 huruf pada jendela 4-6 huruf.
+     */
+    @Test
+    fun `padang merdeka tidak salah cocok ke Angke`() {
+        val hasil = RestoMatcher.cari("padang merdeka", semua)
+        assertTrue(
+            "Angke ikut kecocokan: ${hasil.map { it.name }}",
+            hasil.none { it.name == "Angke" },
+        )
+        assertTrue("Padang Merdeka tidak ketemu", hasil.any { it.name == "Padang Merdeka" })
+    }
+
+    /** Kalimat yang tidak menyebut nama resto harus menghasilkan daftar kosong. */
+    @Test
+    fun `kalimat netral tidak memicu kecocokan palsu`() {
+        listOf("mau makan enak", "lapar banget", "rekomendasi dong", "mau makan apa ya", "halo")
+            .forEach { ucapan ->
+                val hasil = RestoMatcher.cari(ucapan, semua)
+                assertTrue("'$ucapan' malah cocok: ${hasil.map { it.name }}", hasil.isEmpty())
+            }
+    }
 }

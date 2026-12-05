@@ -74,6 +74,10 @@ object RestoMatcher {
 
     /** Cek apakah kata inti mirip dengan potongan ucapan tanpa spasi, misal "mc donald" -> "mcdonald". */
     private fun adaJendela(inti: String, kompak: String): Boolean {
+        // Kata pendek wajib cocok persis / per-token. Tanpa guard ini, jendela
+        // 4-6 huruf + toleransi 1 huruf bikin "angke" cocok dengan "angme"
+        // di dalam ucapan "padang merdeka", lalu resto lain ikut terbuang.
+        if (inti.length < 6) return false
         for (len in inti.length - 1..inti.length + 1) {
             if (len < 4 || len > kompak.length) continue
             for (s in 0..kompak.length - len) {

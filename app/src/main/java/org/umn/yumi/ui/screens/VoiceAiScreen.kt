@@ -36,12 +36,15 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.data.repository.GeminiRepository
+import org.umn.yumi.ui.theme.YumiMutedText
 import java.util.Locale
 
 @Composable
 fun VoiceAiScreen(restos: List<Restaurant>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Posisi perangkat: dipakai sebagai acuan jarak yang dikirim ke Gemini.
+    val posisi = rememberPosisiUser()
 
     var status by remember { mutableStateOf("Tekan tombol lalu bicara, contoh: \"Mau makan pedas yang halal, budget 30 ribu\"") }
     var jawaban by remember { mutableStateOf<String?>(null) }
@@ -103,7 +106,12 @@ fun VoiceAiScreen(restos: List<Restaurant>) {
                 memproses = true
                 scope.launch {
                     try {
-                        val balasan = GeminiRepository().tanya(teks, restos)
+                        val balasan = GeminiRepository().tanya(
+                            pertanyaan = teks,
+                            restos = restos,
+                            userLat = posisi.lat,
+                            userLng = posisi.lng,
+                        )
                         jawaban = balasan
                         sedangBicara = true
                         tts?.speak(balasan, TextToSpeech.QUEUE_FLUSH, null, "yumi-ai")
@@ -141,6 +149,17 @@ fun VoiceAiScreen(restos: List<Restaurant>) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("Voice AI", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (posisi.dariGps) {
+                "\uD83D\uDCCD GPS aktif: " + String.format(Locale.US, "%.4f", posisi.lat) +
+                    ", " + String.format(Locale.US, "%.4f", posisi.lng)
+            } else {
+                "\uD83D\uDCCD GPS belum aktif, memakai titik UMN"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = YumiMutedText,
+        )
         Spacer(Modifier.height(12.dp))
         Text(status, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(20.dp))
