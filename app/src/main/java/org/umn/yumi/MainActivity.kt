@@ -203,14 +203,11 @@ fun AppNavigation(
                 menuAktif = "voice_ai",
                 onPilihRoute = pindahKe,
             ) { padding ->
-                val daftarViewModel: org.umn.yumi.ui.viewmodel.NearbyViewModel = viewModel()
-                val daftar = when (val s = daftarViewModel.uiState) {
-                    is org.umn.yumi.ui.viewmodel.NearbyUiState.Success -> s.restos
-                    is org.umn.yumi.ui.viewmodel.NearbyUiState.Error -> s.fallback
-                    else -> emptyList()
-                }
                 Box(modifier = Modifier.padding(padding)) {
-                    org.umn.yumi.ui.screens.VoiceAiScreen(restos = daftar)
+                    org.umn.yumi.ui.screens.VoiceAiScreen(
+                        onBukaPeta = { pindahKe("map") },
+                        onKembali = { pindahKe("home") },
+                    )
                 }
             }
         }

@@ -24,6 +24,10 @@ class NearbyViewModel : ViewModel() {
     var uiState by mutableStateOf<NearbyUiState>(NearbyUiState.Loading)
         private set
 
+    /** true selama pull-to-refresh berjalan; kartu lama tetap tampil. */
+    var menyegarkan by mutableStateOf(false)
+        private set
+
     // Posisi user dari GPS. Default UMN, supaya tetap ada acuan saat izin belum diberikan.
     var userLat by mutableStateOf(ReferensiLokasi.LAT)
         private set
@@ -36,18 +40,47 @@ class NearbyViewModel : ViewModel() {
         refresh()
     }
 
+    /** Muat awal / tombol coba lagi: tampilkan loading, lalu acak hasilnya. */
     fun refresh() {
         uiState = NearbyUiState.Loading
         viewModelScope.launch {
             uiState = try {
-                NearbyUiState.Success(repository.getRestaurants())
+                NearbyUiState.Success(repository.getRestaurants().shuffled())
             } catch (e: Exception) {
                 NearbyUiState.Error(
                     message = e.message ?: e.javaClass.simpleName,
-                    fallback = repository.getFallbackRestaurants(),
+                    fallback = repository.getFallbackRestaurants().shuffled(),
                 )
             }
         }
+    }
+
+    /**
+     * Pull-to-refresh: ambil ulang lalu acak, tanpa mengosongkan layar.
+     * Hasilnya berbeda setiap kali user menarik layar ke bawah.
+     */
+    fun segarkan() {
+        if (menyegarkan) return
+        menyegarkan = true
+        viewModelScope.launch {
+            try {
+                uiState = NearbyUiState.Success(repository.getRestaurants().shuffled())
+            } catch (e: Exception) {
+                uiState = NearbyUiState.Error(
+                    message = e.message ?: e.javaClass.simpleName,
+                    fallback = repository.getFallbackRestaurants().shuffled(),
+                )
+            } finally {
+                menyegarkan = false
+            }
+        }
+    }
+
+    /** Daftar yang ditampilkan layar: sudah teracak sejak diambil. */
+    fun daftarTampil(): List<Restaurant> = when (val s = uiState) {
+        is NearbyUiState.Success -> s.restos
+        is NearbyUiState.Error -> s.fallback
+        else -> emptyList()
     }
 
     /** Dipanggil layar setelah GPS berhasil dibaca. */
@@ -57,17 +90,11 @@ class NearbyViewModel : ViewModel() {
         dariGps = true
     }
 
-    /** Daftar terurut dari terdekat berdasarkan jarak GPS (atau UMN). */
-    fun sortedByDistance(): List<Restaurant> {
-        val daftar = when (val s = uiState) {
-            is NearbyUiState.Success -> s.restos
-            is NearbyUiState.Error -> s.fallback
-            else -> emptyList()
-        }
-        return daftar.sortedBy { r ->
+    /** Urutan jarak terdekat, dipakai kalau nanti butuh tampilan terurut. */
+    fun sortedByDistance(): List<Restaurant> =
+        daftarTampil().sortedBy { r ->
             val lat = r.lat ?: return@sortedBy Double.MAX_VALUE
             val lng = r.lng ?: return@sortedBy Double.MAX_VALUE
             haversineKm(userLat, userLng, lat, lng)
         }
-    }
 }

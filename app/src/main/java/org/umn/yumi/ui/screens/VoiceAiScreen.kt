@@ -4,54 +4,138 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.speech.tts.UtteranceProgressListener
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.launch
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import org.umn.yumi.R
+import org.umn.yumi.data.model.JamBuka
 import org.umn.yumi.data.model.Restaurant
-import org.umn.yumi.data.repository.GeminiRepository
-import org.umn.yumi.ui.theme.YumiMutedText
+import org.umn.yumi.ui.screens.homepage.LocalRestoImages
+import org.umn.yumi.ui.viewmodel.VoiceAiViewModel
 import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * Palet warna diambil langsung dari file desain Voice Assistant.
+ * Disimpan lokal supaya layar ini tidak mengubah tema layar lain.
+ */
+private object V {
+    val bg = Color(0xFFFDF8FF)
+    val red = Color(0xFFAE3115)
+    val orange = Color(0xFFFF6B4A)
+    val green = Color(0xFF006C49)
+    val ink = Color(0xFF1C1A28)
+    val muted = Color(0xFF59413C)
+    val deep = Color(0xFF3D0600)
+    val lavender = Color(0xFFF1EBFF)
+    val lavenderSoft = Color(0xFFF7F1FF)
+    val pink = Color(0xFFFFDAD2)
+    val lavenderChip = Color(0xFFEBE5F9)
+    val gold = Color(0xFF855300)
+    val garis = Color(0x66E1BFB8)
+}
 
 @Composable
-fun VoiceAiScreen(restos: List<Restaurant>) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    // Posisi perangkat: dipakai sebagai acuan jarak yang dikirim ke Gemini.
+fun VoiceAiScreen(
+    onBukaPeta: () -> Unit = {},
+    onKembali: () -> Unit = {},
+) {
+    val vm: VoiceAiViewModel = viewModel()
     val posisi = rememberPosisiUser()
+    val context = LocalContext.current
 
-    var status by remember { mutableStateOf("Tekan tombol lalu bicara, contoh: \"Mau makan pedas yang halal, budget 30 ribu\"") }
-    var jawaban by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(posisi.lat, posisi.lng, posisi.dariGps) {
+        vm.perbaruiLokasi(posisi.lat, posisi.lng, posisi.dariGps)
+    }
+
+    var modeTeks by remember { mutableStateOf(false) }
     var mendengar by remember { mutableStateOf(false) }
-    var memproses by remember { mutableStateOf(false) }
     var sedangBicara by remember { mutableStateOf(false) }
+    var teksManual by remember { mutableStateOf("") }
+    var tersimpan by remember { mutableStateOf(setOf<Int>()) }
 
+    // ---------- Text to Speech ----------
     val tts = remember {
         var engine: TextToSpeech? = null
         engine = TextToSpeech(context) { kode ->
@@ -60,9 +144,13 @@ fun VoiceAiScreen(restos: List<Restaurant>) {
                 engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) { sedangBicara = false }
+
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) { sedangBicara = false }
-                    override fun onStop(utteranceId: String?, interrupted: Boolean) { sedangBicara = false }
+
+                    override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                        sedangBicara = false
+                    }
                 })
             }
         }
@@ -72,21 +160,15 @@ fun VoiceAiScreen(restos: List<Restaurant>) {
         onDispose { tts?.stop(); tts?.shutdown() }
     }
 
-    /** Hentikan Gemini yang sedang bicara. */
-    fun hentikanBicara() {
-        tts?.stop()
-        sedangBicara = false
-    }
-
+    // ---------- Speech to Text ----------
     val recognizer = remember { SpeechRecognizer.createSpeechRecognizer(context) }
     DisposableEffect(Unit) {
         onDispose { recognizer.destroy() }
     }
 
     fun mulaiDengar() {
-        jawaban = null
+        vm.ulangi()
         mendengar = true
-        status = "Mendengarkan…"
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
@@ -98,34 +180,11 @@ fun VoiceAiScreen(restos: List<Restaurant>) {
                 val teks = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
-                if (teks.isNullOrBlank()) {
-                    status = "Suara tidak terdeteksi. Coba lagi."
-                    return
-                }
-                status = "Kamu: \"$teks\""
-                memproses = true
-                scope.launch {
-                    try {
-                        val balasan = GeminiRepository().tanya(
-                            pertanyaan = teks,
-                            restos = restos,
-                            userLat = posisi.lat,
-                            userLng = posisi.lng,
-                        )
-                        jawaban = balasan
-                        sedangBicara = true
-                        tts?.speak(balasan, TextToSpeech.QUEUE_FLUSH, null, "yumi-ai")
-                    } catch (e: Exception) {
-                        jawaban = "Maaf, Voice AI sedang tidak bisa dipakai."
-                    } finally {
-                        memproses = false
-                    }
-                }
+                if (!teks.isNullOrBlank()) vm.tanya(teks)
             }
 
             override fun onError(error: Int) {
                 mendengar = false
-                status = "Gagal mendengar (kode $error). Coba lagi."
             }
 
             override fun onReadyForSpeech(params: Bundle?) {}
@@ -139,59 +198,836 @@ fun VoiceAiScreen(restos: List<Restaurant>) {
         recognizer.startListening(intent)
     }
 
-    val izin = rememberLauncherForActivityResult(
+    fun kirimTeks(teks: String) {
+        if (teks.isBlank()) return
+        vm.tanya(teks)
+        teksManual = ""
+    }
+
+    val izinMic = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { diizinkan -> if (diizinkan) mulaiDengar() else status = "Izin mikrofon ditolak." }
+    ) { diizinkan -> if (diizinkan) mulaiDengar() }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("Voice AI", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = if (posisi.dariGps) {
-                "\uD83D\uDCCD GPS aktif: " + String.format(Locale.US, "%.4f", posisi.lat) +
-                    ", " + String.format(Locale.US, "%.4f", posisi.lng)
-            } else {
-                "\uD83D\uDCCD GPS belum aktif, memakai titik UMN"
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = YumiMutedText,
+    // Bacakan jawaban terbaru begitu Gemini selesai.
+    val pesanAiTerakhir = vm.pesan.lastOrNull { !it.dariUser }
+    LaunchedEffect(pesanAiTerakhir?.id) {
+        val p = pesanAiTerakhir ?: return@LaunchedEffect
+        if (p.galat) return@LaunchedEffect
+        sedangBicara = true
+        tts?.speak(p.teks, TextToSpeech.QUEUE_FLUSH, null, "yumi-ai")
+    }
+
+    val statusTeks = when {
+        mendengar -> "MENDENGARKAN..."
+        vm.memproses -> "MEMPROSES..."
+        sedangBicara -> "BERBICARA..."
+        vm.offline -> "MODE OFFLINE"
+        else -> "SIAP MENDENGAR"
+    }
+    val judulGelombang = when {
+        mendengar -> "Sedang mendengarkan suaramu..."
+        vm.memproses -> "Mencari di ${vm.katalog.size} tempat..."
+        sedangBicara -> "YUMI sedang menjawab"
+        else -> "Tekan orb untuk mulai bicara"
+    }
+    val frekuensi = when {
+        mendengar -> "Frekuensi suara aktif"
+        vm.memproses -> "Mengirim pertanyaan ke Gemini"
+        sedangBicara -> "Suara YUMI aktif"
+        else -> "Menunggu suara"
+    }
+    val lokasiTeks = if (posisi.dariGps) {
+        "GPS aktif " + String.format(Locale.US, "%.4f", posisi.lat) + ", " +
+            String.format(Locale.US, "%.4f", posisi.lng)
+    } else {
+        "GPS belum aktif, memakai titik UMN"
+    }
+
+    val listState = rememberLazyListState()
+
+    // Gulir ke pesan terbaru setiap ada pesan masuk.
+    LaunchedEffect(vm.pesan.size) {
+        if (vm.pesan.isNotEmpty()) {
+            listState.animateScrollToItem(vm.pesan.size)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(V.bg)) {
+        HeaderVoice(
+            statusTeks = statusTeks,
+            modeTeks = modeTeks,
+            onModeChange = { modeTeks = it },
+            onKembali = onKembali,
+            adaRiwayat = vm.pesan.isNotEmpty(),
+            onBersihkan = { vm.bersihkan() },
         )
-        Spacer(Modifier.height(12.dp))
-        Text(status, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(20.dp))
 
-        if (memproses) CircularProgressIndicator()
+        // Riwayat percakapan: gelombang di atas, lalu seluruh pesan dari awal,
+        // lalu carousel rekomendasi dari jawaban terakhir.
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "gelombang") {
+                KartuGelombang(
+                    judul = judulGelombang,
+                    aktif = mendengar || sedangBicara,
+                    frekuensi = frekuensi,
+                )
+            }
 
-        jawaban?.let {
-            Text(it, style = MaterialTheme.typography.bodyLarge)
-            Spacer(Modifier.height(20.dp))
+            items(vm.pesan, key = { it.id }) { p ->
+                if (p.dariUser) {
+                    GelembungUser(p.teks)
+                } else {
+                    val terakhir = p.id == pesanAiTerakhir?.id
+                    GelembungAi(
+                        judul = if (p.galat) "ADA KENDALA" else "JAWABAN YUMI",
+                        isi = p.teks,
+                        catatan = if (!p.galat && terakhir) {
+                            "${vm.rekomendasi.size} tempat ditemukan di database"
+                        } else {
+                            null
+                        },
+                        memproses = false,
+                        onUlangi = { vm.ulangi() },
+                    )
+                }
+            }
+
+            if (vm.memproses) {
+                item(key = "memproses") {
+                    GelembungAi(
+                        judul = "JAWABAN YUMI",
+                        isi = "",
+                        catatan = null,
+                        memproses = true,
+                        onUlangi = {},
+                    )
+                }
+            }
+
+            item(key = "rekomendasi") {
+                Spacer(Modifier.height(4.dp))
+                BagianRekomendasi(
+                    restos = vm.rekomendasi,
+                    jarak = { vm.jarakKm(it) },
+                    tersimpan = tersimpan,
+                    onSimpan = { r ->
+                        tersimpan = if (tersimpan.contains(r.id)) tersimpan - r.id else tersimpan + r.id
+                    },
+                    onArahkan = { onBukaPeta() },
+                )
+            }
         }
 
-        Button(
-            enabled = !mendengar && !memproses,
-            onClick = {
-                // Kalau Gemini sedang bicara, tombol ini menghentikannya saja.
-                if (sedangBicara) {
-                    hentikanBicara()
-                    return@Button
-                }
-                val punya = ContextCompat.checkSelfPermission(
-                    context, Manifest.permission.RECORD_AUDIO
-                ) == PackageManager.PERMISSION_GRANTED
-                if (punya) mulaiDengar() else izin.launch(Manifest.permission.RECORD_AUDIO)
-            },
+        // Kontrol suara/teks dipatok di bawah supaya selalu bisa dijangkau.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(V.bg)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Text(
-                when {
-                    sedangBicara -> "⏹️ Stop"
-                    mendengar -> "Mendengarkan…"
-                    else -> "🎙️ Bicara"
-                }
+            KontrolBawah(
+                modeTeks = modeTeks,
+                mendengar = mendengar,
+                memproses = vm.memproses,
+                teksManual = teksManual,
+                onTeksChange = { teksManual = it },
+                onBicara = {
+                    val punya = ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (punya) mulaiDengar() else izinMic.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                onJeda = {
+                    tts?.stop()
+                    sedangBicara = false
+                    if (mendengar) {
+                        recognizer.stopListening()
+                        mendengar = false
+                    }
+                },
+                onKirimTeks = { kirimTeks(teksManual) },
+                onSaran = { teks -> kirimTeks(teks) },
+                lokasiTeks = lokasiTeks,
             )
         }
     }
+}
+
+// ================= HEADER =================
+
+@Composable
+private fun HeaderVoice(
+    statusTeks: String,
+    modeTeks: Boolean,
+    onModeChange: (Boolean) -> Unit,
+    onKembali: () -> Unit,
+    adaRiwayat: Boolean,
+    onBersihkan: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(V.bg.copy(alpha = 0.96f))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(V.lavender)
+                .clickable(onClick = onKembali),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.ArrowBack, "Kembali", tint = V.ink, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Voice AI",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = V.ink,
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(V.red))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    statusTeks,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = V.red,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        if (adaRiwayat) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onBersihkan),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.DeleteOutline,
+                    "Hapus riwayat",
+                    tint = V.muted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(2.dp))
+        }
+        Row(
+            Modifier.clip(CircleShape).background(V.lavender).padding(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PilMode("Suara", !modeTeks, Icons.Rounded.Mic) { onModeChange(false) }
+            PilMode("Teks", modeTeks, Icons.Rounded.Keyboard) { onModeChange(true) }
+        }
+    }
+}
+
+@Composable
+private fun PilMode(label: String, aktif: Boolean, ikon: ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(if (aktif) Color.White else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(ikon, label, tint = if (aktif) V.red else V.muted, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (aktif) V.red else V.muted,
+        )
+    }
+}
+
+// ================= KARTU GELOMBANG =================
+
+@Composable
+private fun KartuGelombang(judul: String, aktif: Boolean, frekuensi: String) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(V.lavenderSoft)
+            .padding(horizontal = 16.dp, vertical = 21.dp)
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (-48).dp, y = (-48).dp)
+                .size(160.dp)
+                .background(
+                    Brush.radialGradient(listOf(Color(0x40FF6B4A), Color.Transparent)),
+                    CircleShape,
+                )
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 40.dp, y = 40.dp)
+                .size(160.dp)
+                .background(
+                    Brush.radialGradient(listOf(Color(0x4D6FFBBE), Color.Transparent)),
+                    CircleShape,
+                )
+        )
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(10.dp).clip(CircleShape).background(V.red.copy(alpha = 0.35f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(V.red))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(judul, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = V.ink)
+            }
+            Spacer(Modifier.height(16.dp))
+            BatangGelombang(aktif = aktif, modifier = Modifier.fillMaxWidth().height(48.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.GraphicEq, null, tint = V.green, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(frekuensi, fontSize = 12.sp, color = V.muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatangGelombang(aktif: Boolean, modifier: Modifier = Modifier) {
+    // Tinggi relatif tiap batang, diambil dari SVG desain.
+    val tinggiDasar = listOf(
+        0.28f, 0.56f, 0.42f, 0.21f, 0.21f, 0.67f, 0.44f, 0.38f,
+        0.48f, 0.46f, 0.83f, 0.73f, 0.38f, 0.58f, 0.19f, 0.21f,
+    )
+    val warna = listOf(V.red, V.orange, V.green)
+    val transisi = rememberInfiniteTransition(label = "gelombang")
+
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tinggiDasar.forEachIndexed { i, dasar ->
+            val skala by transisi.animateFloat(
+                initialValue = dasar * 0.55f,
+                targetValue = if (aktif) dasar else dasar * 0.55f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(
+                        durationMillis = 480 + (i % 5) * 90,
+                        easing = FastOutSlowInEasing,
+                    ),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "batang$i",
+            )
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .fillMaxHeight(skala.coerceIn(0.08f, 1f))
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(warna[i % 3])
+            )
+        }
+    }
+}
+
+// ================= GELEMBUNG DIALOG =================
+
+@Composable
+private fun GelembungUser(teks: String) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            Modifier
+                .weight(1f, fill = false)
+                .clip(RoundedCornerShape(16.dp))
+                .background(V.red)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.Mic, null,
+                        tint = Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "ANDA",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.8f),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(teks, fontSize = 14.sp, lineHeight = 23.sp, color = Color.White)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier.size(32.dp).clip(CircleShape).background(V.pink),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Person, null, tint = V.deep, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun GelembungAi(
+    judul: String,
+    isi: String,
+    catatan: String?,
+    memproses: Boolean,
+    onUlangi: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(V.red, V.orange))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White)
+                .padding(16.dp)
+        ) {
+            Row(
+                Modifier.clip(CircleShape).background(V.pink).padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, null, tint = V.deep, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(judul, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = V.deep)
+            }
+            Spacer(Modifier.height(6.dp))
+            if (memproses) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = V.red,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Menyusun jawaban...", fontSize = 14.sp, color = V.ink)
+                }
+            } else if (isi.isNotBlank()) {
+                Text(isi, fontSize = 14.sp, lineHeight = 19.sp, color = V.ink)
+            }
+            if (catatan != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CheckCircle, null, tint = V.green, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        catatan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = V.muted,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(
+                        Modifier.clickable(onClick = onUlangi),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Refresh, null, tint = V.red, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(2.dp))
+                        Text("Ulangi", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = V.red)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ================= REKOMENDASI =================
+
+@Composable
+private fun BagianRekomendasi(
+    restos: List<Restaurant>,
+    jarak: (Restaurant) -> Double,
+    tersimpan: Set<Int>,
+    onSimpan: (Restaurant) -> Unit,
+    onArahkan: (Restaurant) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Rekomendasi untukmu",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = V.ink,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${restos.size} tempat",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = V.red,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        if (restos.isEmpty()) {
+            Text("Belum ada data resto.", fontSize = 12.sp, color = V.muted)
+        } else {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                items(restos, key = { it.id }) { r ->
+                    KartuResto(
+                        resto = r,
+                        jarakKm = jarak(r),
+                        tersimpan = tersimpan.contains(r.id),
+                        onSimpan = { onSimpan(r) },
+                        onArahkan = { onArahkan(r) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KartuResto(
+    resto: Restaurant,
+    jarakKm: Double,
+    tersimpan: Boolean,
+    onSimpan: () -> Unit,
+    onArahkan: () -> Unit,
+) {
+    val buka = JamBuka.sedangBuka(resto.openingHours)
+    Column(
+        Modifier
+            .width(260.dp)
+            .height(310.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White)
+            .padding(8.dp)
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(128.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(V.lavender)
+        ) {
+            AsyncImage(
+                model = resto.imageUrl
+                    ?: resto.localImageRes
+                    ?: LocalRestoImages.forName(resto.name)
+                    ?: R.drawable.logo_yumi_transparant,
+                contentDescription = resto.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (buka != null) {
+                Row(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(if (buka) V.green else V.muted)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.Schedule, null,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        if (buka) "BUKA" else "TUTUP",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+            }
+            Row(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.92f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Star, null, tint = V.gold, modifier = Modifier.size(12.dp))
+                Spacer(Modifier.width(2.dp))
+                Text(resto.ratingText, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = V.ink)
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            resto.name,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = V.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Place, null, tint = V.muted, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(2.dp))
+            Text(
+                formatJarak(jarakKm),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = V.muted,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("•", fontSize = 12.sp, color = V.muted)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                resto.priceText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = V.red,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "${resto.category} • ${resto.address ?: resto.location}",
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            color = V.muted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+
+        Spacer(Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(CircleShape)
+                    .background(V.red)
+                    .clickable(onClick = onArahkan),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.Navigation, null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "Arahkan",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(V.lavenderChip)
+                    .clickable(onClick = onSimpan),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (tersimpan) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    "Simpan",
+                    tint = V.ink,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+// ================= KONTROL BAWAH =================
+
+@Composable
+private fun KontrolBawah(
+    modeTeks: Boolean,
+    mendengar: Boolean,
+    memproses: Boolean,
+    teksManual: String,
+    onTeksChange: (String) -> Unit,
+    onBicara: () -> Unit,
+    onJeda: () -> Unit,
+    onKirimTeks: () -> Unit,
+    onSaran: (String) -> Unit,
+    lokasiTeks: String,
+) {
+    val saran = listOf(
+        "Makan pedas yang halal",
+        "Kopi dekat sini",
+        "Budget 30 ribu",
+        "Mie ayam terdekat",
+    )
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            saran.forEach { teks ->
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable { onSaran(teks) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(teks, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = V.muted)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        if (modeTeks) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    if (teksManual.isEmpty()) {
+                        Text("Tulis pertanyaan...", fontSize = 14.sp, color = V.muted)
+                    }
+                    BasicTextField(
+                        value = teksManual,
+                        onValueChange = onTeksChange,
+                        textStyle = TextStyle(fontSize = 14.sp, color = V.ink),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(V.red, V.orange)))
+                        .clickable(onClick = onKirimTeks),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Send, "Kirim", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .size(80.dp)
+                                .clip(CircleShape)
+                                .background(V.orange.copy(alpha = 0.16f))
+                        )
+                        Box(
+                            Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(V.orange.copy(alpha = 0.26f))
+                        )
+                        Box(
+                            Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(V.red, V.orange)))
+                                .clickable(enabled = !memproses, onClick = onBicara),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Mic, "Bicara", tint = Color.White, modifier = Modifier.size(28.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (mendengar) "Mendengar..." else "Bicara",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = V.ink,
+                    )
+                }
+                Spacer(Modifier.width(24.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .border(1.dp, V.garis, CircleShape)
+                            .clickable(onClick = onJeda),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Stop, "Jeda", tint = V.ink, modifier = Modifier.size(28.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Jeda", fontSize = 12.sp, color = V.muted)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text(lokasiTeks, fontSize = 11.sp, color = V.muted)
+    }
+}
+
+/** 0.173 -> "±173 m", 2.24 -> "±2.2 km" */
+private fun formatJarak(km: Double): String = when {
+    km == Double.MAX_VALUE -> "jarak ?"
+    km < 1.0 -> "±" + (km * 1000).roundToInt() + " m"
+    else -> "±" + String.format(Locale.US, "%.1f", km) + " km"
 }

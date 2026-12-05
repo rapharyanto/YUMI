@@ -14,8 +14,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,7 @@ import org.umn.yumi.ui.viewmodel.NearbyUiState
 import org.umn.yumi.ui.viewmodel.NearbyViewModel
 import org.umn.yumi.ui.theme.*
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeNearby(
     selectedTab: String = "Nearby",
@@ -305,10 +308,16 @@ fun HomeNearby(
             }
         }
 
-        LazyColumn(
+        // Tarik layar ke bawah untuk mengacak ulang daftar resto.
+        PullToRefreshBox(
+            isRefreshing = viewModel.menyegarkan,
+            onRefresh = { viewModel.segarkan() },
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .weight(1f),
+        ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(top = 2.dp, bottom = 100.dp)
         ) {
@@ -407,10 +416,11 @@ fun HomeNearby(
                     }
                 }
 
-                is NearbyUiState.Success -> items(viewModel.sortedByDistance()) { resto ->
+                is NearbyUiState.Success -> items(viewModel.daftarTampil(), key = { it.id }) { resto ->
                     RestoCardBox(resto, viewModel.userLat, viewModel.userLng)
                 }
             }
+        }
         }
     }
 }

@@ -25,17 +25,16 @@ object RestoMatcher {
     fun cari(pertanyaan: String, restos: List<Restaurant>, maksimal: Int = 8): List<Restaurant> {
         val ucapan = token(pertanyaan)
         if (ucapan.isEmpty()) return emptyList()
-        val ucapanStr = ucapan.joinToString(" ")
         val kompak = ucapan.joinToString("")
 
         return restos.mapNotNull { r ->
             val inti = inti(r.name)
             if (inti.isEmpty()) return@mapNotNull null
 
-            val kena = inti.count { cocok(it, ucapanStr, kompak) }
+            val kena = inti.count { cocok(it, ucapan, kompak) }
             val terpanjang = inti.maxBy { it.length }
             val lolos = kena >= (inti.size + 1) / 2 ||
-                (terpanjang.length >= 5 && cocok(terpanjang, ucapanStr, kompak))
+                (terpanjang.length >= 5 && cocok(terpanjang, ucapan, kompak))
             if (!lolos) return@mapNotNull null
 
             val penanda = penanda(r.name).count { it in ucapan }
@@ -60,10 +59,10 @@ object RestoMatcher {
         return isiKurung + kataCabang
     }
 
-    private fun cocok(inti: String, ucapanStr: String, kompak: String): Boolean {
+    private fun cocok(inti: String, ucapan: List<String>, kompak: String): Boolean {
         if (kompak.contains(inti)) return true
-        if (ucapanStr.split(" ").any { mirip(inti, it) }) return true
-        return adaJendela(inti, kompak)
+        if (ucapan.any { mirip(inti, it) }) return true
+        return adaGabunganKata(inti, ucapan)
     }
 
     private fun mirip(a: String, b: String): Boolean {
@@ -72,16 +71,23 @@ object RestoMatcher {
         return jarakEdit(a, b) <= 1
     }
 
-    /** Cek apakah kata inti mirip dengan potongan ucapan tanpa spasi, misal "mc donald" -> "mcdonald". */
-    private fun adaJendela(inti: String, kompak: String): Boolean {
-        // Kata pendek wajib cocok persis / per-token. Tanpa guard ini, jendela
-        // 4-6 huruf + toleransi 1 huruf bikin "angke" cocok dengan "angme"
-        // di dalam ucapan "padang merdeka", lalu resto lain ikut terbuang.
-        if (inti.length < 6) return false
-        for (len in inti.length - 1..inti.length + 1) {
-            if (len < 4 || len > kompak.length) continue
-            for (s in 0..kompak.length - len) {
-                if (mirip(inti, kompak.substring(s, s + len))) return true
+    /**
+     * Speech-to-text kadang memecah satu nama jadi beberapa kata:
+     * "McDonald's" -> "mc donald". Jadi gabungan 2-3 kata berurutan diucapkan
+     * ulang tanpa spasi lalu dibandingkan.
+     *
+     * Versi lama menggeser jendela 4-6 huruf di tengah kalimat, dan itu
+     * menghasilkan kecocokan palsu: "merdeka" ~ "mterdeka" (selisih 1 huruf)
+     * sehingga "mie ayam terdekat" ikut cocok ke "Padang Merdeka".
+     * Dengan batas kata, huruf tidak lagi digeser melewati batas kata.
+     */
+    private fun adaGabunganKata(inti: String, ucapan: List<String>): Boolean {
+        if (inti.length < 5) return false
+        for (n in 2..3) {
+            if (ucapan.size < n) break
+            for (i in 0..ucapan.size - n) {
+                val gabung = ucapan.subList(i, i + n).joinToString("")
+                if (mirip(inti, gabung)) return true
             }
         }
         return false

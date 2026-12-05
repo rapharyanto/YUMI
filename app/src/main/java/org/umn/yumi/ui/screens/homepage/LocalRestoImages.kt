@@ -26,6 +26,15 @@ object LocalRestoImages {
         "Kedai Sambal Cobek Bu Yudhi" to R.drawable.bu_yudhi,
     )
 
-    /** Drawable lokal untuk nama resto, atau null kalau tidak dikenal. */
-    fun forName(name: String): Int? = byName[name]
+    /**
+     * Drawable lokal untuk nama resto, atau null kalau tidak dikenal.
+     *
+     * Database menyimpan nama panjang ("Kopi Kenangan Ruko Bolsena"),
+     * sedangkan peta ini memakai nama pendek. Karena itu dicocokkan persis
+     * dulu, lalu jatuh ke pencocokan potongan nama.
+     */
+    fun forName(name: String): Int? =
+        byName[name] ?: byName.entries
+            .firstOrNull { name.contains(it.key, ignoreCase = true) }
+            ?.value
 }

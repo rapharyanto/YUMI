@@ -155,10 +155,46 @@ class RestoMatcherTest {
     /** Kalimat yang tidak menyebut nama resto harus menghasilkan daftar kosong. */
     @Test
     fun `kalimat netral tidak memicu kecocokan palsu`() {
-        listOf("mau makan enak", "lapar banget", "rekomendasi dong", "mau makan apa ya", "halo")
-            .forEach { ucapan ->
-                val hasil = RestoMatcher.cari(ucapan, semua)
-                assertTrue("'$ucapan' malah cocok: ${hasil.map { it.name }}", hasil.isEmpty())
-            }
+        listOf(
+            "mau makan enak",
+            "lapar banget",
+            "rekomendasi dong",
+            "mau makan apa ya",
+            "halo",
+            "mie ayam terdekat",
+            "budget 30 ribu",
+        ).forEach { ucapan ->
+            val hasil = RestoMatcher.cari(ucapan, semua)
+            assertTrue("'$ucapan' malah cocok: ${hasil.map { it.name }}", hasil.isEmpty())
+        }
+    }
+
+    /**
+     * Regresi: jendela huruf pernah membuat "merdeka" cocok dengan potongan
+     * "mterdeka" di ucapan "mie ayam terdekat", sehingga Padang Merdeka muncul
+     * padahal tidak disebut sama sekali.
+     */
+    @Test
+    fun `mie ayam terdekat tidak boleh cocok ke Padang Merdeka`() {
+        val hasil = RestoMatcher.cari("mie ayam terdekat", semua)
+        assertTrue("Ikut kecocokan: ${hasil.map { it.name }}", hasil.none { it.name == "Padang Merdeka" })
+    }
+
+    /** Speech-to-text sering memecah satu nama jadi dua kata. */
+    @Test
+    fun `nama yang terpecah dua kata tetap terbaca`() {
+        listOf(
+            "mc donald" to "McDonald",
+            "mc donalds" to "McDonald",
+            "mcdonalds" to "McDonald",
+            "hok ben" to "Hokben",
+            "kopi kenangan" to "Kopi Kenangan",
+        ).forEach { (ucapan, harus) ->
+            val hasil = RestoMatcher.cari(ucapan, semua)
+            assertTrue(
+                "'$ucapan' tidak menemukan $harus (dapat: ${hasil.map { it.name }})",
+                hasil.any { it.name.startsWith(harus) },
+            )
+        }
     }
 }

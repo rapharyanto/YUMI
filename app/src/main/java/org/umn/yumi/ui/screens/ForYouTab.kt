@@ -16,8 +16,11 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,6 +132,7 @@ fun Header(modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeForYou(
     selectedTab: String = "For You",
@@ -228,11 +232,20 @@ fun HomeForYou(
             }
         }
 
+        val forYouList = viewModel.forYouList
+        val forYouDetailsList = viewModel.forYouDetailsList
+
+        // Tarik layar ke bawah untuk mengacak ulang rekomendasi dari database.
+        PullToRefreshBox(
+            isRefreshing = viewModel.menyegarkan,
+            onRefresh = { viewModel.acak(segarkan = true) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(1f),
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(top = 2.dp, bottom = 100.dp)
         ) {
@@ -427,9 +440,29 @@ fun HomeForYou(
                 }
             }
 
-            val forYouList = viewModel.forYouList
+            if (viewModel.memuat && forYouList.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = YumiRed)
+                    }
+                }
+            }
 
-            val forYouDetailsList = viewModel.forYouDetailsList
+            viewModel.pesanError?.let { pesan ->
+                item {
+                    Text(
+                        text = "Gagal memuat dari database: $pesan",
+                        color = YumiRed,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+            }
 
             forYouList.forEachIndexed { index, item ->
                 val details = forYouDetailsList[index]
@@ -454,6 +487,7 @@ fun HomeForYou(
                     }
                 }
             }
+        }
         }
     }
 }
