@@ -11,7 +11,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,10 +74,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.R
 import org.umn.yumi.data.model.*
 import org.umn.yumi.data.repository.Tersimpan
 import org.umn.yumi.ui.components.TopNavBar
-import org.umn.yumi.ui.screens.homepage.LocalRestoImages
 import org.umn.yumi.ui.theme.YumiCream
 import org.umn.yumi.ui.viewmodel.ProfileViewModel
 import androidx.compose.ui.layout.ContentScale
@@ -88,6 +87,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 
 
 private val PfMerah = Color(0xFFA51C1C)
@@ -314,28 +314,34 @@ fun ProfileScreen(
     }
 }
 
-fun namaFoto(nama: String): String =
-    "foto_" + nama.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
-
+/**
+ * Foto Gedung untuk kartu "Tempat Tersimpan" di Profil.
+ *
+ * Model gambarnya datang dari `Restaurant.fotoGedungModel` — sumber yang sama
+ * dengan kartu For You, Nearby, header Detail, dan bento Peta. Sebelumnya
+ * kartu ini menebak nama drawable dari nama resto (`foto_<nama>`), yang
+ * hampir selalu tidak ada, sehingga yang tampil cuma gradasi kosong.
+ *
+ * [warna] tetap dipertahankan sebagai alas gradasi: terlihat sesaat saat
+ * gambar dimuat dan jadi latar kalau gambarnya gagal.
+ */
 @Composable
-fun FotoAtauGradasi(
-    foto: String?,
+fun FotoGedungKartu(
+    model: Any?,
     modifier: Modifier,
     warna: List<Color> = listOf(Color(0xFFE9B49A), Color(0xFFB5701A)),
     konten: @Composable BoxScope.() -> Unit = {}
 ) {
-    val context = LocalContext.current
-    val idFoto = remember(foto) {
-        if (foto == null) 0 else context.resources.getIdentifier(foto, "drawable", context.packageName)
-    }
     Box(modifier) {
-        if (idFoto != 0) {
-            Image(painterResource(idFoto), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(warna)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Person, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(36.dp))
-            }
-        }
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(warna)))
+        AsyncImage(
+            model = model,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            placeholder = painterResource(id = R.drawable.logo_yumi_transparant),
+            error = painterResource(id = R.drawable.logo_yumi_transparant),
+            modifier = Modifier.fillMaxSize()
+        )
         konten()
     }
 }
@@ -558,9 +564,9 @@ fun RestoCardAsli(
                 .clickable { onClick() },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FotoAtauGradasi(
-                namaFoto(r.name),
-                Modifier.size(width = 84.dp, height = 96.dp).clip(RoundedCornerShape(12.dp)),
+            FotoGedungKartu(
+                model = r.fotoGedungModel,
+                modifier = Modifier.size(width = 84.dp, height = 96.dp).clip(RoundedCornerShape(12.dp)),
                 warna = listOf(Color(0xFFD9A066), Color(0xFF7A4A21))
             ) {
                 Row(

@@ -55,10 +55,10 @@ import org.umn.yumi.R
 import org.umn.yumi.data.model.RentangHarga
 import org.umn.yumi.data.repository.Tersimpan
 import org.umn.yumi.data.model.Restaurant
+import org.umn.yumi.data.model.fotoGedungModel
 import org.umn.yumi.data.model.jarakDari
 import org.umn.yumi.ui.icons.BookmarkTerisi
 import org.umn.yumi.ui.components.ChipTag
-import org.umn.yumi.ui.screens.homepage.LocalRestoImages
 import org.umn.yumi.ui.viewmodel.NearbyUiState
 import org.umn.yumi.ui.viewmodel.NearbyViewModel
 import org.umn.yumi.ui.theme.*
@@ -303,7 +303,10 @@ fun HomeNearby(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 100.dp)
+            // bottom cuma 16.dp: batas bawah daftar sudah dipotong sampai bibir
+            // bar merah oleh PaddingIsi(), jadi 100.dp yang lama hanya
+            // menyisakan pita kosong di atas tombol Voice AI.
+            contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
         ) {
             item {
                 Row(
@@ -458,11 +461,9 @@ private fun RestoCardBox(
 ) {
     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
         NearbyRestaurantCardItem(
-            // URL dari Storage menang; kalau belum diupload, jatuh ke
-            // drawable lokal berdasarkan nama supaya foto tetap muncul.
-            imageModel = resto.imageUrl
-                ?: resto.localImageRes
-                ?: LocalRestoImages.forName(resto.name),
+            // Foto Gedung: sumber tunggal lewat `fotoGedungModel` supaya kartu
+            // Nearby, For You, Detail, Peta, dan Profil memakai foto yang sama.
+            imageModel = resto.fotoGedungModel,
             title = resto.name,
             category = resto.category,
             price = resto.priceText,
@@ -720,24 +721,6 @@ fun NearbyRestaurantCardItem(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                }
-            }
-
-            Surface(
-                color = Color.Black.copy(alpha = 0.5f),
-                shape = CircleShape,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = 35.dp)
-                    .size(50.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_play_video),
-                        contentDescription = "Play Video",
-                        colorFilter = ColorFilter.tint(YumiCream),
-                        modifier = Modifier.size(24.dp)
-                    )
                 }
             }
 

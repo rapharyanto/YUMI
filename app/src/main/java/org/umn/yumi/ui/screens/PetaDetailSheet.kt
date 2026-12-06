@@ -49,9 +49,10 @@ import androidx.compose.ui.unit.sp
 import org.umn.yumi.R
 import org.umn.yumi.data.model.JamBuka
 import org.umn.yumi.data.model.Restaurant
+import org.umn.yumi.data.model.fotoGedungModel
+import org.umn.yumi.data.model.fotoMenuPetaModel
 import org.umn.yumi.data.model.haversineKm
 import org.umn.yumi.data.repository.Tersimpan
-import org.umn.yumi.ui.screens.homepage.LocalRestoImages
 import org.umn.yumi.ui.theme.OnSurface
 import org.umn.yumi.ui.theme.OnSurfaceVariant
 import org.umn.yumi.ui.theme.PrimaryAccent
@@ -332,14 +333,15 @@ fun SheetDetailResto(
             Spacer(Modifier.height(12.dp))
 
             // ------------------------------------------------ bento foto
-            // Sumber gambar SAMA dengan kartu Nearby / For You:
-            //   image_url (Storage) -> drawable lokal per nama -> placeholder logo.
-            // Database belum punya `image_url` sama sekali (0 dari 64 baris),
-            // jadi praktisnya yang dipakai adalah drawable lokal yang sama
-            // dengan yang tampil di Nearby/FYP.
-            val modelFoto: Any? = resto.imageUrl
-                ?: resto.localImageRes
-                ?: LocalRestoImages.forName(resto.name)
+            // Tile BESAR di kiri  = "Foto Gedung" (sumber tunggal: sama persis
+            //                       dengan kartu For You, Nearby, header Detail,
+            //                       dan Tempat Tersimpan di Profil).
+            // Dua tile kecil kanan = foto menu ke-1 & ke-2 dari tab
+            //                       "Menu Populer" halaman Detail Resto.
+            val fotoGedung: Any = resto.fotoGedungModel
+            val fotoMenuPeta = resto.fotoMenuPetaModel
+            val menuPertama: Any = fotoMenuPeta.getOrElse(0) { fotoGedung }
+            val menuKedua: Any = fotoMenuPeta.getOrElse(1) { fotoGedung }
 
             Row(
                 modifier = Modifier
@@ -348,8 +350,8 @@ fun SheetDetailResto(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 FotoResto(
-                    model = modelFoto,
-                    deskripsi = "Foto ${resto.name}",
+                    model = fotoGedung,
+                    deskripsi = "Foto gedung ${resto.name}",
                     perataan = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
@@ -359,19 +361,17 @@ fun SheetDetailResto(
                     modifier = Modifier.width(112.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // Satu resto hanya punya satu foto, jadi tile kecil memakai
-                    // foto yang sama dengan potongan (alignment) berbeda.
                     FotoResto(
-                        model = modelFoto,
-                        deskripsi = "Foto menu ${resto.name}",
+                        model = menuPertama,
+                        deskripsi = "Foto menu 1 ${resto.name}",
                         perataan = Alignment.TopCenter,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
                     )
                     FotoResto(
-                        model = modelFoto,
-                        deskripsi = "Foto suasana ${resto.name}",
+                        model = menuKedua,
+                        deskripsi = "Foto menu 2 ${resto.name}",
                         perataan = Alignment.BottomCenter,
                         modifier = Modifier
                             .fillMaxWidth()

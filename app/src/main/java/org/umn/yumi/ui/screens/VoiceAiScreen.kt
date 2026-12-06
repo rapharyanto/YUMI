@@ -92,10 +92,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import org.umn.yumi.R
 import org.umn.yumi.data.model.JamBuka
 import org.umn.yumi.data.model.Restaurant
-import org.umn.yumi.ui.screens.homepage.LocalRestoImages
+import org.umn.yumi.data.model.fotoGedungModel
 import org.umn.yumi.ui.viewmodel.VoiceAiViewModel
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -350,11 +349,21 @@ fun VoiceAiScreen(
         }
 
         // Kontrol suara/teks dipatok di bawah supaya selalu bisa dijangkau.
+        //
+        // Padding bawah ditambah TonjolanTombolVoice: kolom ini sekarang turun
+        // sampai bibir bar merah (PaddingIsi), jadi teks lokasi paling bawah
+        // digeser naik supaya tidak tertimpa tombol Voice AI yang menonjol
+        // 20.dp ke atas bar. Tinggi area chat tidak berubah.
         Box(
             Modifier
                 .fillMaxWidth()
                 .background(V.bg)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = 8.dp + TonjolanTombolVoice,
+                )
         ) {
             KontrolBawah(
                 modeTeks = modeTeks,
@@ -787,10 +796,7 @@ private fun KartuResto(
                 .background(V.lavender)
         ) {
             AsyncImage(
-                model = resto.imageUrl
-                    ?: resto.localImageRes
-                    ?: LocalRestoImages.forName(resto.name)
-                    ?: R.drawable.logo_yumi_transparant,
+                model = resto.fotoGedungModel,
                 contentDescription = resto.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

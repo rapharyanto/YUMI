@@ -6,13 +6,13 @@ import org.umn.yumi.R
  * Cadangan gambar berbasis nama resto.
  *
  * Kenapa perlu: baris dari Supabase punya `localImageRes = null` (kolom itu
- * tidak ada di database). Kalau `image_url` juga masih NULL -- misalnya gambar
- * belum diupload ke bucket Storage -- maka `Restaurant.imageModel` jadi null
- * dan kartu resto menampilkan logo YUMI, bukan foto makanannya.
+ * tidak ada di database). Kalau `foto_gedung`/`image_url` juga masih NULL --
+ * misalnya gambar belum diupload ke bucket Storage -- maka foto resto harus
+ * diambil dari drawable lokal.
  *
- * Peta ini menutup celah itu: selama nama restonya dikenal, foto lokal tetap
- * dipakai. Setelah `image_url` terisi, URL dari Storage yang menang karena
- * dicek lebih dulu.
+ * Peta ini menutup celah itu untuk resto yang namanya dikenal. Pemakaiannya
+ * lewat `data/model/FotoResto.kt` (fungsi `gedung`), bukan dipanggil langsung
+ * oleh layar, supaya semua layar memakai foto yang sama.
  */
 object LocalRestoImages {
 

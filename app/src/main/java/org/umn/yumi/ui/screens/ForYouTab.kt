@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import org.umn.yumi.R
 import org.umn.yumi.ui.icons.BookmarkTerisi
 import org.umn.yumi.ui.screens.HomeNearby
@@ -188,7 +189,10 @@ fun HomeForYou(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 100.dp)
+            // bottom cuma 16.dp: batas bawah daftar sudah dipotong sampai bibir
+            // bar merah oleh PaddingIsi(), jadi 100.dp yang lama hanya
+            // menyisakan pita kosong di atas tombol Voice AI.
+            contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
         ) {
             item {
                 Box(
@@ -361,7 +365,7 @@ fun HomeForYou(
             items(kartu) { k ->
                 Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                     RestaurantCardItem(
-                        imageRes = k.gambar,
+                        imageModel = k.gambar,
                         title = k.judul,
                         category = k.subjudul,
                         price = k.detail.price,
@@ -387,7 +391,7 @@ fun HomeForYou(
 
 @Composable
 fun RestaurantCardItem(
-    imageRes: Int,
+    imageModel: Any?,
     title: String,
     category: String,
     price: String,
@@ -417,10 +421,12 @@ fun RestaurantCardItem(
                 .fillMaxWidth()
                 .wrapContentHeight()
         ) {
-            Image(
-                painter = painterResource(id = imageRes),
+            AsyncImage(
+                model = imageModel,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
+                placeholder = painterResource(id = R.drawable.logo_yumi_transparant),
+                error = painterResource(id = R.drawable.logo_yumi_transparant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(160.dp)
@@ -556,32 +562,6 @@ fun RestaurantCardItem(
                 }
             }
 
-            Surface(
-                color = YumiOrangeSecondary,
-                shape = RoundedCornerShape(100.dp),
-                modifier = Modifier
-                    .padding(10.dp)
-                    .align(Alignment.TopStart)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_viral),
-                        contentDescription = "Viral",
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = "Viral",
-                        color = YumiCream,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
             // Tombol Bookmark interaktif
             Surface(
                 color = YumiCream.copy(alpha = 0.8f),
@@ -608,24 +588,6 @@ fun RestaurantCardItem(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                }
-            }
-
-            Surface(
-                color = Color.Black.copy(alpha = 0.5f),
-                shape = CircleShape,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = 35.dp)
-                    .size(50.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_play_video),
-                        contentDescription = "Play Video",
-                        colorFilter = ColorFilter.tint(YumiCream),
-                        modifier = Modifier.size(24.dp)
-                    )
                 }
             }
 

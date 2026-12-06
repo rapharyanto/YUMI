@@ -1,6 +1,5 @@
 package org.umn.yumi.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,12 +46,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
 import org.umn.yumi.R
 import org.umn.yumi.ui.components.ChipTag
 import org.umn.yumi.ui.components.TopNavBar
 import org.umn.yumi.data.model.Restaurant
+import org.umn.yumi.data.model.fotoGedungModel
 import org.umn.yumi.ui.components.BottomNavigationBar
-import org.umn.yumi.ui.screens.homepage.LocalRestoImages
 import org.umn.yumi.ui.theme.YumiCream
 import org.umn.yumi.ui.theme.YumiMutedText
 import org.umn.yumi.ui.theme.YumiRatingYellow
@@ -96,10 +96,13 @@ fun ExploreScreen(
     ) { innerPadding ->
         // imePadding() mengangkat daftar resto ke atas keyboard, jadi isi
         // list tidak tertutup saat user mengetik di kotak pencarian.
+        // PaddingIsi() memotong padding bawah Scaffold sebesar
+        // TonjolanTombolVoice supaya daftar resto turun sampai bibir bar
+        // merah dan tombol Voice AI menimpa bagian bawahnya.
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(PaddingIsi(innerPadding))
                 .background(YumiCream)
                 .imePadding()
         ) {
@@ -193,7 +196,10 @@ fun ExploreScreen(
                             start = 16.dp,
                             end = 16.dp,
                             top = 2.dp,
-                            bottom = 24.dp
+                            // Batas bawah sudah sampai bibir bar merah
+                            // (PaddingIsi), jadi cukup 16.dp -- tombol Voice AI
+                            // yang menimpa bagian bawah kartu terakhir.
+                            bottom = 16.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
@@ -295,10 +301,12 @@ private fun KartuRestoJelajah(r: Restaurant, onClick: () -> Unit) {
                     .size(92.dp)
                     .clip(RoundedCornerShape(14.dp))
             ) {
-                Image(
-                    painter = painterResource(id = gambarResto(r)),
+                AsyncImage(
+                    model = gambarResto(r),
                     contentDescription = r.name,
                     contentScale = ContentScale.Crop,
+                    placeholder = painterResource(id = R.drawable.logo_yumi_transparant),
+                    error = painterResource(id = R.drawable.logo_yumi_transparant),
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -389,14 +397,7 @@ private fun KartuRestoJelajah(r: Restaurant, onClick: () -> Unit) {
 }
 
 /**
- * `image_url` di database masih NULL, jadi foto memakai drawable lokal
- * berdasarkan nama resto.
+ * Foto Gedung untuk kartu Jelajah — satu sumber dengan For You, Nearby,
+ * Detail, Peta, dan Profil (lihat `FotoResto`).
  */
-private fun gambarResto(r: Restaurant): Int =
-    r.localImageRes
-        ?: LocalRestoImages.forName(r.name)
-        ?: when (r.category) {
-            "Kafe" -> R.drawable.kopi_nako_food
-            "Cepat Saji" -> R.drawable.bakso_food
-            else -> R.drawable.nasi_padang
-        }
+private fun gambarResto(r: Restaurant): Any = r.fotoGedungModel

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,6 +43,40 @@ val MenuKeRoute: Map<String, String> = mapOf(
     "profil" to "profile",
     "voice_ai" to "voice",
 )
+
+/**
+ * Tinggi bagian tombol Voice AI yang menonjol ke atas bar merah.
+ *
+ * BottomNavigationBar sengaja diukur setinggi 80.dp: 60.dp bar merah +
+ * 20.dp ruang untuk lingkaran mic yang naik ke atas bar. Efek sampingnya,
+ * padding bawah dari Scaffold ikut 80.dp, sehingga isi layar berhenti 20.dp
+ * di ATAS bibir bar dan menyisakan pita kosong tepat di atas tulisan
+ * Beranda/Jelajah/Peta/Profil.
+ *
+ * Nilai ini dipotong dari padding bawah ([PaddingIsi]) supaya konten turun
+ * sampai bibir bar merah, dan tombol Voice AI yang mengambang menimpa
+ * sedikit konten di belakangnya -- persis seperti bottom bar dengan FAB.
+ */
+val TonjolanTombolVoice = 20.dp
+
+/**
+ * Padding dari Scaffold -> padding untuk isi layar, dengan bagian bawah
+ * dipotong [TonjolanTombolVoice].
+ *
+ * Dipakai semua layar yang memakai bottom navigation supaya batas bawah
+ * kontennya seragam: bibir bar merah, bukan ujung atas tombol Voice AI.
+ */
+@Composable
+fun PaddingIsi(padding: PaddingValues): PaddingValues {
+    val arah = LocalLayoutDirection.current
+    return PaddingValues(
+        start = padding.calculateStartPadding(arah),
+        top = padding.calculateTopPadding(),
+        end = padding.calculateEndPadding(arah),
+        bottom = (padding.calculateBottomPadding() - TonjolanTombolVoice)
+            .coerceAtLeast(0.dp),
+    )
+}
 
 /**
  * Membungkus isi layar dengan bottom navigation yang sama di semua
@@ -71,7 +108,9 @@ fun LayarDenganBottomNav(
                 },
             )
         },
-        content = isi,
+        // Isi layar menerima padding yang bagian bawahnya sudah dipotong
+        // [TonjolanTombolVoice] -- lihat PaddingIsi().
+        content = { inner -> isi(PaddingIsi(inner)) },
     )
 }
 

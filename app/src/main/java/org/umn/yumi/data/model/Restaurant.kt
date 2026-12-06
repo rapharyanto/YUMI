@@ -13,6 +13,21 @@ data class Restaurant(
     @SerialName("image_url")
     val imageUrl: String? = null,
 
+    /**
+     * "Foto Gedung" — satu foto bangunan/tempat resto, dipakai di kartu For You,
+     * Nearby, header Detail, bento Peta, dan Tempat Tersimpan di Profil.
+     * Lihat [FotoResto] untuk rantai cadangannya.
+     */
+    @SerialName("foto_gedung")
+    val fotoGedung: String? = null,
+
+    /**
+     * 5 URL foto "Menu Populer" (urutan penting: [0] dan [1] juga tampil di
+     * halaman Peta). Null = belum diisi, aplikasi memakai drawable lokal.
+     */
+    @SerialName("menu_foto")
+    val menuFoto: List<String>? = null,
+
     /** Kolom lama, sudah tidak dipakai. Dibiarkan nullable untuk kompatibilitas. */
     @SerialName("price_range")
     val priceRange: String? = null,
@@ -72,8 +87,9 @@ data class Restaurant(
             else -> viewers.toString()
         }
 
-    val imageModel: Any?
-        get() = imageUrl ?: localImageRes
+    // `imageModel` dihapus: penggantinya [fotoGedungModel], yang memakai
+    // rantai cadangan lengkap (foto_gedung -> image_url -> drawable lokal ->
+    // drawable per kategori) dan dipakai SEMUA layar.
 }
 
 /** 15000 -> "Rp15.000" */

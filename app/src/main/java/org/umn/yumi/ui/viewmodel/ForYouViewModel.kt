@@ -6,18 +6,18 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
-import org.umn.yumi.R
 import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.data.model.RestaurantDetails
 import org.umn.yumi.data.model.TagResto
+import org.umn.yumi.data.model.fotoGedungModel
 import org.umn.yumi.data.model.jarakDari
 import org.umn.yumi.data.repository.RestaurantRepository
-import org.umn.yumi.ui.screens.homepage.LocalRestoImages
 
 /** Satu kartu siap render di tab For You. */
 data class KartuForYou(
     val resto: Restaurant,
-    val gambar: Int,
+    /** Foto Gedung — sumbernya sama dengan Nearby, Detail, Peta, dan Profil. */
+    val gambar: Any,
     val judul: String,
     val subjudul: String,
     val detail: RestaurantDetails,
@@ -105,7 +105,7 @@ class ForYouViewModel : ViewModel() {
 
     private fun keKartu(r: Restaurant) = KartuForYou(
         resto = r,
-        gambar = gambarUntuk(r),
+        gambar = r.fotoGedungModel,
         judul = r.name,
         subjudul = TagResto.subjudul(r.tags, r.category),
         detail = RestaurantDetails(
@@ -118,20 +118,6 @@ class ForYouViewModel : ViewModel() {
             tags = r.tags,
         ),
     )
-
-    /**
-     * `image_url` di database masih NULL untuk semua baris, jadi foto memakai
-     * drawable lokal. Kalau nanti bucket Storage terisi, cukup ubah fungsi ini
-     * untuk memakai URL.
-     */
-    private fun gambarUntuk(r: Restaurant): Int =
-        r.localImageRes
-            ?: LocalRestoImages.forName(r.name)
-            ?: when (r.category) {
-                "Kafe" -> R.drawable.kopi_nako_food
-                "Cepat Saji" -> R.drawable.bakso_food
-                else -> R.drawable.nasi_padang
-            }
 
     private companion object {
         /** 40 putaran x 64 resto — praktis tak terbatas, tapi memori aman. */
