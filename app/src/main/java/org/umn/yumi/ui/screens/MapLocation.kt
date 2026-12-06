@@ -1,45 +1,114 @@
 package org.umn.yumi.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RoundaboutRight
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Straight
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.TurnLeft
+import androidx.compose.material.icons.filled.TurnRight
+import androidx.compose.material.icons.filled.TurnSharpLeft
+import androidx.compose.material.icons.filled.TurnSharpRight
+import androidx.compose.material.icons.filled.TurnSlightLeft
+import androidx.compose.material.icons.filled.TurnSlightRight
+import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material.icons.filled.UTurnLeft
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
-import coil.compose.AsyncImage
-import org.umn.yumi.R
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
+import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.data.model.TransportMode
+import org.umn.yumi.data.repository.JenisManuver
+import org.umn.yumi.data.repository.SuaraNavigasi
+import org.umn.yumi.data.repository.formatJarakUcapan
+import org.umn.yumi.data.repository.susunInstruksi
 import org.umn.yumi.ui.viewmodel.MapLocationViewModel
 
-
+// ---------------------------------------------------------------- palet warna
 private val PrimaryColor = Color(0xFFAE3115)
-private val PrimaryContainer = Color(0xFFFF6B4A)
+private val PrimaryContainer = Color(0xFFFFDAD2)
 private val SecondaryColor = Color(0xFF006C49)
 private val SecondaryContainer = Color(0xFF6CF8BB)
 private val OnSecondaryContainer = Color(0xFF00714D)
@@ -50,193 +119,225 @@ private val OnSurfaceVariant = Color(0xFF59413C)
 private val OnSurfaceText = Color(0xFF1C1A28)
 private val TertiaryContainer = Color(0xFFD78900)
 
-
-
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Halaman Peta / rute.
+ *
+ * Dibuka dari Detail Resto lewat tombol "Buka Rute", membawa [restoId] resto
+ * yang dipilih — jadi rute selalu mengarah ke resto itu, bukan resto contoh.
+ */
 @Composable
 fun MapLocationScreen(
+    restoId: Int,
     onNavigateBack: () -> Unit = {},
-    onOpenGoogleMaps: () -> Unit = {},
     viewModel: MapLocationViewModel = viewModel(),
 ) {
-    var selectedMode by viewModel::selectedMode
-    var isNavigating by viewModel::isNavigating
-    var isSoundOn by viewModel::isSoundOn
-    var showArrivalModal by viewModel::showArrivalModal
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val posisi = rememberPosisiUser()
+    val suara = remember { SuaraNavigasi(context) }
 
-    val etaDisplay = viewModel.etaDisplay
-    val navStepText = viewModel.navStepText
-    val navStepDist = viewModel.navStepDist
+    var peta by remember { mutableStateOf<MapView?>(null) }
+    var sudahFit by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            MapTopAppBar(
-                locationName = "Jakarta...",
-                onBackClick = onNavigateBack,
-                onNotificationClick = { },
-                onProfileClick = { }
-            )
-        },
-        containerColor = SurfaceBackground
-    ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
+    LaunchedEffect(restoId) { viewModel.muat(restoId) }
+
+    // Posisi GPS -> ViewModel (memicu hitung rute + nama kecamatan).
+    LaunchedEffect(posisi.lat, posisi.lng, posisi.dariGps) {
+        if (posisi.dariGps || viewModel.latUser == 0.0) {
+            viewModel.perbaruiPosisi(posisi.lat, posisi.lng, posisi.dariGps)
+        }
+    }
+
+    // Rute baru -> peta perlu di-fit ulang.
+    LaunchedEffect(viewModel.rute) { sudahFit = false }
+
+    // Selama navigasi aktif, posisi diikuti terus supaya arahan belokan maju
+    // mengikuti pergerakan user (bukan cuma sekali di awal).
+    LacakPosisiUser(aktif = viewModel.navigasiAktif) { p ->
+        viewModel.perbaruiPosisi(p.lat, p.lng, true)
+    }
+
+    // Bacakan arahan setiap kali belokan berganti (bukan tiap update GPS,
+    // supaya kalimat yang sama tidak diulang terus). Tombol speaker punya
+    // jalurnya sendiri, jadi tidak dobel suara saat dinyalakan.
+    LaunchedEffect(viewModel.indeksArahan, viewModel.pemicuUlang) {
+        if (!viewModel.suaraAktif) return@LaunchedEffect
+        val arahan = viewModel.arahanSekarang ?: return@LaunchedEffect
+        val kalimat = susunInstruksi(arahan.jenis, arahan.namaJalan, viewModel.jarakKeArahan)
+        suara.ucapkan(kalimat, ulangi = viewModel.pemicuUlang > 0)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { suara.lepas() }
+    }
+
+    val aturSuara: (Boolean) -> Unit = { aktif ->
+        viewModel.aturSuara(aktif)
+        Toast.makeText(
+            context,
+            if (aktif) "Suara GPS Diaktifkan!" else "Suara GPS Dimatikan",
+            Toast.LENGTH_SHORT,
+        ).show()
+        if (aktif) {
+            val arahan = viewModel.arahanSekarang
+            scope.launch {
+                if (arahan != null) {
+                    suara.ucapkan(
+                        susunInstruksi(arahan.jenis, arahan.namaJalan, viewModel.jarakKeArahan),
+                        ulangi = true,
+                    )
+                }
+            }
+        } else {
+            suara.hentikan()
+        }
+    }
+
+    val resto = viewModel.resto
+
+    Surface(color = SurfaceBackground, modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            HeaderRute(lokasi = viewModel.labelLokasi, onBack = onNavigateBack)
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-
-                DestinationAndModeCard(
-                    selectedMode = selectedMode,
-                    etaDisplay = etaDisplay,
-                    isSoundOn = isSoundOn,
-                    onModeSelected = { selectedMode = it },
-                    onToggleSound = { isSoundOn = !isSoundOn }
+                KartuTujuan(
+                    namaResto = resto?.name ?: "Memuat restoran…",
+                    memuat = viewModel.memuatResto || viewModel.memuatRute,
+                    ringkasanEta = viewModel.ringkasanEta(),
+                    mode = viewModel.mode,
+                    etaJalanKaki = viewModel.etaRingkas(TransportMode.WALK),
+                    etaMotor = viewModel.etaRingkas(TransportMode.MOTOR),
+                    etaMobil = viewModel.etaRingkas(TransportMode.CAR),
+                    suaraAktif = viewModel.suaraAktif,
+                    navigasiAktif = viewModel.navigasiAktif,
+                    onToggleSuara = { aturSuara(!viewModel.suaraAktif) },
+                    onPilihMode = viewModel::pilihMode,
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SimulatedMapView(
+                PetaRute(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(360.dp)
+                        .height(340.dp),
+                    titikRute = viewModel.rute?.titik.orEmpty(),
+                    latUser = viewModel.latUser,
+                    lngUser = viewModel.lngUser,
+                    latResto = resto?.lat,
+                    lngResto = resto?.lng,
+                    namaResto = resto?.name,
+                    namaJalanBerikut = viewModel.arahanSekarang?.namaJalan,
+                    sudahFit = sudahFit,
+                    onPetaSiap = { peta = it },
+                    onSudahFit = { sudahFit = true },
+                    onPusatkan = {
+                        peta?.controller?.animateTo(GeoPoint(viewModel.latUser, viewModel.lngUser))
+                    },
+                    onLihatRute = {
+                        val titik = viewModel.rute?.titik.orEmpty()
+                        if (titik.size >= 2) {
+                            peta?.zoomToBoundingBox(BoundingBox.fromGeoPoints(titik), true, 90)
+                        }
+                    },
+                    onZoomIn = { peta?.controller?.zoomIn() },
+                    onZoomOut = { peta?.controller?.zoomOut() },
                 )
-
-                Spacer(modifier = Modifier.height(12.dp))
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    viewModel.galatRute?.let {
+                        Text(it, fontSize = 11.sp, color = PrimaryColor)
+                    }
 
-                    ManeuverCard(
-                        navStepText = navStepText,
-                        navStepDist = navStepDist,
-                        isSoundOn = isSoundOn
+                    KartuManuver(
+                        arahan = viewModel.arahanSekarang,
+                        jarakMeter = viewModel.jarakKeArahan,
+                        suaraAktif = viewModel.suaraAktif,
                     )
 
-                    RestoDetailsCard(
-                        isNavigating = isNavigating,
-                        onToggleNavigation = { isNavigating = !isNavigating },
-                        onOpenGoogleMaps = onOpenGoogleMaps,
-                        onFinishTrip = { showArrivalModal = true }
+                    KartuResto(
+                        resto = resto,
+                        ringkasanJalan = viewModel.ringkasanJalan,
+                        navigasiAktif = viewModel.navigasiAktif,
+                        onMulaiNavigasi = {
+                            // Status suara TIDAK diubah di sini: menekan "Mulai
+                            // Navigasi" tidak boleh memunculkan notifikasi suara
+                            // aktif/mati. Pengucapan arahan ditangani LaunchedEffect
+                            // lewat pemicuUlang, jadi tidak dobel.
+                            viewModel.mulaiNavigasi()
+                        },
+                        onHentikanNavigasi = {
+                            viewModel.hentikanNavigasi()
+                            suara.hentikan()
+                        },
+                        onTiba = { viewModel.tandaiTiba() },
                     )
                 }
-
-                Spacer(modifier = Modifier.height(88.dp))
             }
+        }
 
-            // Arrival Modal Dialog
-            if (showArrivalModal) {
-                ArrivalModalDialog(
-                    onDismiss = { showArrivalModal = false }
-                )
-            }
+        if (viewModel.tiba) {
+            ModalTiba(
+                namaResto = resto?.name ?: "restoran ini",
+                onDismiss = { viewModel.tutupModalTiba() },
+            )
         }
     }
 }
 
+// ------------------------------------------------------------------- header
 @Composable
-private fun MapTopAppBar(
-    locationName: String,
-    onBackClick: () -> Unit,
-    onNotificationClick: () -> Unit,
-    onProfileClick: () -> Unit
-) {
+private fun HeaderRute(lokasi: String, onBack: () -> Unit) {
     Surface(
         color = SurfaceBackground,
-        shadowElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                IconButton(onClick = onBackClick) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowBack,
-                        contentDescription = "Kembali",
-                        tint = OnSurfaceText
-                    )
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = SurfaceContainerHigh,
-                    modifier = Modifier.clickable { }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = null,
-                            tint = PrimaryColor,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = locationName,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnSurfaceText
-                        )
-                        Icon(
-                            imageVector = Icons.Default.ExpandMore,
-                            contentDescription = null,
-                            tint = OnSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", tint = OnSurfaceText)
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                IconButton(onClick = onNotificationClick) {
-                    Box {
-                        Icon(
-                            imageVector = Icons.Outlined.Notifications,
-                            contentDescription = "Notifikasi",
-                            tint = OnSurfaceVariant
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(PrimaryColor, CircleShape)
-                                .align(Alignment.TopEnd)
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clickable { onProfileClick() }
+            // Chip lokasi: nama kecamatan posisi user saat ini (reverse geocoding OSM).
+            Surface(shape = CircleShape, color = SurfaceContainerHigh) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    AsyncImage(
-                        model = "https://lh3.googleusercontent.com/aida-public/AB6AXuBfhm9rylJJs9uD_64qrF93jDzs-qCEmivyrxjb_PfXg-_DLJmm1FhWQcb0K-qiwoEguPdJynEc6-lktlWqAREdbwni-WD4lMAwi9ye8xusGCE7Sdre__KnCVM1tZFIdltbn47JcoDice6JHpAGBtCdtrnfi7249dqDcmnvJpMheccyu43uqYsO2etjrmysGFPl6XnTPFjiGpNNW_TD8mO0zaBRH2ysRjhvNhL18NGYlm4Usiysw9z5",
-                        contentDescription = "Profile",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                    Icon(
+                        Icons.Default.LocationOn,
+                        contentDescription = null,
+                        tint = PrimaryColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = lokasi,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = OnSurfaceText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = OnSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
@@ -244,53 +345,63 @@ private fun MapTopAppBar(
     }
 }
 
+// ------------------------------------------------------- kartu tujuan + mode
 @Composable
-private fun DestinationAndModeCard(
-    selectedMode: TransportMode,
-    etaDisplay: String,
-    isSoundOn: Boolean,
-    onModeSelected: (TransportMode) -> Unit,
-    onToggleSound: () -> Unit
+private fun KartuTujuan(
+    namaResto: String,
+    memuat: Boolean,
+    ringkasanEta: String,
+    mode: TransportMode,
+    etaJalanKaki: String,
+    etaMotor: String,
+    etaMobil: String,
+    suaraAktif: Boolean,
+    navigasiAktif: Boolean,
+    onToggleSuara: () -> Unit,
+    onPilihMode: (TransportMode) -> Unit,
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            // zIndex memastikan kartu ini tetap di depan peta OSM saat peta
+            // digambar ulang (zoom / mulai navigasi).
+            .zIndex(1f)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.Top,
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 ) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .background(PrimaryContainer.copy(alpha = 0.25f), CircleShape),
-                        contentAlignment = Alignment.Center
+                            .background(PrimaryContainer, CircleShape),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Navigation,
+                            Icons.Default.Navigation,
                             contentDescription = null,
                             tint = PrimaryColor,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                     Column {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -298,34 +409,34 @@ private fun DestinationAndModeCard(
                                     .background(SecondaryColor, CircleShape)
                             )
                             Text(
-                                text = "RUTE AKTIF TERPILIH",
+                                text = if (navigasiAktif) "NAVIGASI AKTIF" else "RUTE AKTIF TERPILIH",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = SecondaryColor
+                                color = SecondaryColor,
                             )
                         }
                         Text(
-                            text = "Menuju Bakso Solo Samrat",
+                            text = namaResto,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = OnSurfaceText,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
 
                 IconButton(
-                    onClick = onToggleSound,
+                    onClick = onToggleSuara,
                     modifier = Modifier
                         .size(36.dp)
-                        .background(SurfaceContainerLow, CircleShape)
+                        .background(SurfaceContainerLow, CircleShape),
                 ) {
                     Icon(
-                        imageVector = if (isSoundOn) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
-                        contentDescription = "Sound Toggle",
-                        tint = OnSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        imageVector = if (suaraAktif) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                        contentDescription = if (suaraAktif) "Matikan suara GPS" else "Nyalakan suara GPS",
+                        tint = if (suaraAktif) PrimaryColor else OnSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -336,37 +447,52 @@ private fun DestinationAndModeCard(
                     .background(SurfaceContainerLow, RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Straighten,
-                        contentDescription = null,
-                        tint = PrimaryColor,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    if (memuat) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = PrimaryColor,
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.Straighten,
+                            contentDescription = null,
+                            tint = PrimaryColor,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                     Text(
-                        text = etaDisplay,
+                        text = ringkasanEta,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = OnSurfaceText
+                        color = OnSurfaceText,
                     )
                 }
 
-                Surface(
-                    color = SecondaryContainer,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
+                Surface(color = SecondaryContainer, shape = RoundedCornerShape(12.dp)) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Icon(Icons.Default.Bolt, contentDescription = null, tint = OnSecondaryContainer, modifier = Modifier.size(12.dp))
-                        Text("Jalur Cepat", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = OnSecondaryContainer)
+                        Icon(
+                            Icons.Default.Bolt,
+                            contentDescription = null,
+                            tint = OnSecondaryContainer,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            if (navigasiAktif) "Live" else "Estimasi",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = OnSecondaryContainer,
+                        )
                     }
                 }
             }
@@ -376,31 +502,31 @@ private fun DestinationAndModeCard(
                     .fillMaxWidth()
                     .background(SurfaceContainerHigh.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                     .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ModeTabButton(
-                    title = "Jalan Kaki",
-                    time = "5 mnt",
-                    icon = Icons.Default.DirectionsWalk,
-                    isSelected = selectedMode == TransportMode.WALK,
+                TombolMode(
+                    judul = "Jalan Kaki",
+                    waktu = etaJalanKaki,
+                    ikon = Icons.Default.DirectionsWalk,
+                    terpilih = mode == TransportMode.WALK,
                     modifier = Modifier.weight(1f),
-                    onClick = { onModeSelected(TransportMode.WALK) }
+                    onClick = { onPilihMode(TransportMode.WALK) },
                 )
-                ModeTabButton(
-                    title = "Motor",
-                    time = "2 mnt",
-                    icon = Icons.Default.TwoWheeler,
-                    isSelected = selectedMode == TransportMode.MOTOR,
+                TombolMode(
+                    judul = "Motor",
+                    waktu = etaMotor,
+                    ikon = Icons.Default.TwoWheeler,
+                    terpilih = mode == TransportMode.MOTOR,
                     modifier = Modifier.weight(1f),
-                    onClick = { onModeSelected(TransportMode.MOTOR) }
+                    onClick = { onPilihMode(TransportMode.MOTOR) },
                 )
-                ModeTabButton(
-                    title = "Mobil",
-                    time = "4 mnt",
-                    icon = Icons.Default.DirectionsCar,
-                    isSelected = selectedMode == TransportMode.CAR,
+                TombolMode(
+                    judul = "Mobil",
+                    waktu = etaMobil,
+                    ikon = Icons.Default.DirectionsCar,
+                    terpilih = mode == TransportMode.CAR,
                     modifier = Modifier.weight(1f),
-                    onClick = { onModeSelected(TransportMode.CAR) }
+                    onClick = { onPilihMode(TransportMode.CAR) },
                 )
             }
         }
@@ -408,462 +534,616 @@ private fun DestinationAndModeCard(
 }
 
 @Composable
-private fun ModeTabButton(
-    title: String,
-    time: String,
-    icon: ImageVector,
-    isSelected: Boolean,
+private fun TombolMode(
+    judul: String,
+    waktu: String,
+    ikon: ImageVector,
+    terpilih: Boolean,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     Surface(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
-        color = if (isSelected) Color.White else Color.Transparent,
-        shadowElevation = if (isSelected) 2.dp else 0.dp
+        color = if (terpilih) Color.White else Color.Transparent,
+        shadowElevation = if (terpilih) 2.dp else 0.dp,
     ) {
         Column(
             modifier = Modifier.padding(vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Icon(
-                    imageVector = icon,
+                    imageVector = ikon,
                     contentDescription = null,
-                    tint = if (isSelected) PrimaryColor else OnSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                    tint = if (terpilih) PrimaryColor else OnSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = title,
+                    text = judul,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isSelected) PrimaryColor else OnSurfaceVariant
+                    color = if (terpilih) PrimaryColor else OnSurfaceVariant,
                 )
             }
             Text(
-                text = time,
+                text = waktu,
                 fontSize = 10.sp,
-                color = if (isSelected) PrimaryColor else OnSurfaceVariant.copy(alpha = 0.8f)
+                color = if (terpilih) PrimaryColor else OnSurfaceVariant.copy(alpha = 0.8f),
             )
         }
     }
 }
 
+// ---------------------------------------------------------------------- peta
 @Composable
-private fun SimulatedMapView(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.background(SurfaceContainerLow)
-    ) {
+private fun PetaRute(
+    modifier: Modifier = Modifier,
+    titikRute: List<GeoPoint>,
+    latUser: Double,
+    lngUser: Double,
+    latResto: Double?,
+    lngResto: Double?,
+    namaResto: String?,
+    namaJalanBerikut: String?,
+    sudahFit: Boolean,
+    onPetaSiap: (MapView) -> Unit,
+    onSudahFit: () -> Unit,
+    onPusatkan: () -> Unit,
+    onLihatRute: () -> Unit,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+) {
+    val context = LocalContext.current
 
-        Image(
-            painter = painterResource(id = R.drawable.map_location_image), // Pastikan nama file di res/drawable adalah map_location_image.png (huruf kecil semua)
-            contentDescription = "Map Backdrop",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+    // clipToBounds WAJIB di sini: MapView osmdroid menggambar ulang di luar
+    // batasnya saat di-zoom / invalidate. Tanpa ini, peta menimpa kartu mode
+    // (Jalan Kaki / Motor / Mobil) yang ada di atasnya.
+    Box(modifier = modifier.clipToBounds().background(SurfaceContainerLow)) {
+        AndroidView(
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds(),
+            factory = { ctx ->
+                Configuration.getInstance().userAgentValue = "YUMI-UAS/1.0 (student project)"
+                MapView(ctx).apply {
+                    setTileSource(TileSourceFactory.MAPNIK)
+                    setMultiTouchControls(true)
+                    // Tombol zoom bawaan osmdroid dimatikan; kita pakai tombol
+                    // sendiri di kiri bawah supaya posisinya pasti & seragam.
+                    setBuiltInZoomControls(false)
+                    controller.setZoom(15.5)
+                    controller.setCenter(
+                        if (latUser != 0.0) GeoPoint(latUser, lngUser)
+                        else GeoPoint(-6.2562, 106.6186)
+                    )
+                    onPetaSiap(this)
+                }
+            },
+            update = { peta ->
+                peta.overlays.clear()
+
+                // 1) Garis rute: casing putih + garis merah di atasnya,
+                //    supaya terbaca jelas di atas peta OSM.
+                if (titikRute.size >= 2) {
+                    peta.overlays.add(Polyline().apply {
+                        setPoints(titikRute)
+                        outlinePaint.color = android.graphics.Color.WHITE
+                        outlinePaint.strokeWidth = 20f
+                        outlinePaint.strokeCap = Paint.Cap.ROUND
+                    })
+                    peta.overlays.add(Polyline().apply {
+                        setPoints(titikRute)
+                        outlinePaint.color = android.graphics.Color.parseColor("#AE3115")
+                        outlinePaint.strokeWidth = 11f
+                        outlinePaint.strokeCap = Paint.Cap.ROUND
+                    })
+                }
+
+                // 2) Titik user
+                if (latUser != 0.0) {
+                    peta.overlays.add(Marker(peta).apply {
+                        position = GeoPoint(latUser, lngUser)
+                        title = "Posisi kamu"
+                        icon = titikUser(context)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    })
+                }
+
+                // 3) Titik resto tujuan
+                if (latResto != null && lngResto != null) {
+                    peta.overlays.add(Marker(peta).apply {
+                        position = GeoPoint(latResto, lngResto)
+                        title = namaResto ?: "Tujuan"
+                        snippet = "Tujuan rute"
+                        icon = titikTujuan(context)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    })
+                }
+
+                // 4) Fit kamera sekali per rute
+                if (!sudahFit && titikRute.size >= 2) {
+                    peta.zoomToBoundingBox(BoundingBox.fromGeoPoints(titikRute), true, 90)
+                    onSudahFit()
+                }
+
+                peta.invalidate()
+            },
         )
 
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .offset(y = (-20).dp)
-        ) {
+        // Label jalan yang sedang dilewati
+        namaJalanBerikut?.takeIf { it.isNotBlank() }?.let { jalan ->
             Surface(
                 color = Color.White.copy(alpha = 0.95f),
                 shape = RoundedCornerShape(6.dp),
-                shadowElevation = 2.dp
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(Icons.Default.TurnSlightRight, contentDescription = null, tint = PrimaryColor, modifier = Modifier.size(14.dp))
-                    Text("Lewat Jl. Cikajang", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = OnSurfaceText)
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 20.dp, bottom = 30.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(
-                    color = Color(0xFF312F3D),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Box(modifier = Modifier.size(6.dp).background(SecondaryContainer, CircleShape))
-                        Text("Kamu (Senopati Suites)", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .background(SecondaryColor.copy(alpha = 0.3f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .background(SecondaryColor, CircleShape)
-                            .border(2.dp, Color.White, CircleShape)
+                    Icon(
+                        Icons.Default.TurnSlightRight,
+                        contentDescription = null,
+                        tint = PrimaryColor,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        "Lewat $jalan",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = OnSurfaceText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
 
-        Box(
+        // Tombol zoom (+ / −) — kolom vertikal di kiri bawah peta.
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = Color.White,
+            shadowElevation = 3.dp,
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(end = 36.dp, top = 24.dp)
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, bottom = 16.dp),
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(
-                    color = PrimaryColor,
-                    shape = RoundedCornerShape(18.dp),
-                    shadowElevation = 4.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Default.RamenDining, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                        Text("Bakso Samrat", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                        Surface(
-                            color = Color.White.copy(alpha = 0.2f),
-                            shape = CircleShape
-                        ) {
-                            Text("⭐ 4.9", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
-                        }
-                    }
-                }
+            Column {
+                KotakZoom(
+                    ikon = Icons.Default.Add,
+                    deskripsi = "Perbesar peta",
+                    onClick = onZoomIn,
+                )
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .background(PrimaryColor, CircleShape)
-                        .border(2.dp, Color.White, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                }
+                        .width(36.dp)
+                        .height(1.dp)
+                        .background(SurfaceContainerHigh)
+                )
+                KotakZoom(
+                    ikon = Icons.Default.Remove,
+                    deskripsi = "Perkecil peta",
+                    onClick = onZoomOut,
+                )
             }
         }
 
+        // Tombol kompas & pusatkan lokasi
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FloatingActionButton(
-                onClick = { },
-                containerColor = Color.White,
-                contentColor = PrimaryColor,
-                modifier = Modifier.size(38.dp)
+            Surface(
+                onClick = onLihatRute,
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 3.dp,
+                modifier = Modifier.size(40.dp),
             ) {
-                Icon(Icons.Default.Explore, contentDescription = "Kompas", modifier = Modifier.size(20.dp))
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.Explore,
+                        contentDescription = "Lihat seluruh rute",
+                        tint = PrimaryColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
-            FloatingActionButton(
-                onClick = { },
-                containerColor = Color.White,
-                contentColor = OnSurfaceVariant,
-                modifier = Modifier.size(38.dp)
+            Surface(
+                onClick = onPusatkan,
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 3.dp,
+                modifier = Modifier.size(40.dp),
             ) {
-                Icon(Icons.Default.MyLocation, contentDescription = "Pusatkan Lokasi", modifier = Modifier.size(20.dp))
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.MyLocation,
+                        contentDescription = "Pusatkan ke lokasi saya",
+                        tint = OnSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
 }
 
+/** Satu kotak tombol zoom di dalam kolom vertikal kiri bawah peta. */
 @Composable
-private fun ManeuverCard(
-    navStepText: String,
-    navStepDist: String,
-    isSoundOn: Boolean
+private fun KotakZoom(ikon: ImageVector, deskripsi: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = ikon,
+            contentDescription = deskripsi,
+            tint = OnSurfaceText,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** Titik biru-hijau bertanda posisi user. */
+private fun titikUser(context: Context): Drawable = lingkaran(context, "#006C49", 9f)
+
+/** Titik merah bertanda resto tujuan. */
+private fun titikTujuan(context: Context): Drawable = lingkaran(context, "#AE3115", 10f)
+
+private fun lingkaran(context: Context, warna: String, radiusDp: Float): Drawable {
+    val kerapatan = context.resources.displayMetrics.density
+    val radius = radiusDp * kerapatan
+    val ukuran = (radius * 2 + 6 * kerapatan).toInt()
+    val bitmap = Bitmap.createBitmap(ukuran, ukuran, Bitmap.Config.ARGB_8888)
+    val kanvas = Canvas(bitmap)
+    val kuas = Paint(Paint.ANTI_ALIAS_FLAG)
+    val tengah = ukuran / 2f
+
+    kuas.color = android.graphics.Color.parseColor(warna)
+    kanvas.drawCircle(tengah, tengah, radius, kuas)
+
+    kuas.style = Paint.Style.STROKE
+    kuas.strokeWidth = 2.5f * kerapatan
+    kuas.color = android.graphics.Color.WHITE
+    kanvas.drawCircle(tengah, tengah, radius, kuas)
+
+    return BitmapDrawable(context.resources, bitmap)
+}
+
+// ------------------------------------------------------------ kartu manuver
+@Composable
+private fun KartuManuver(
+    arahan: org.umn.yumi.data.repository.Arahan?,
+    jarakMeter: Double,
+    suaraAktif: Boolean,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = PrimaryColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(46.dp)
                         .background(Color.White, RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.TurnRight,
+                        imageVector = ikonManuver(arahan?.jenis),
                         contentDescription = null,
                         tint = PrimaryColor,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(26.dp),
                     )
                 }
                 Column {
-                    Text("LANGKAH SELANJUTNYA", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.8f))
-                    Text(navStepText, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(navStepDist, fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f))
+                    Text(
+                        "LANGKAH SELANJUTNYA",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.8f),
+                    )
+                    Text(
+                        text = teksManuver(arahan?.jenis, arahan?.namaJalan),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (jarakMeter > 0) "${formatJarakUcapan(jarakMeter)} lagi" else "Menghitung…",
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.9f),
+                    )
                 }
             }
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
-                    imageVector = if (isSoundOn) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                    imageVector = if (suaraAktif) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
                     contentDescription = null,
                     tint = Color(0xFFFFDDB8),
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(22.dp),
                 )
                 Text(
-                    text = if (isSoundOn) "Suara ON" else "Mute",
+                    text = if (suaraAktif) "Suara ON" else "Mute",
                     fontSize = 9.sp,
                     color = Color(0xFFFFDDB8),
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
                 )
             }
         }
     }
 }
 
+/** Ikon panah sesuai jenis belokan dari OSRM. */
+private fun ikonManuver(jenis: JenisManuver?): ImageVector = when (jenis) {
+    JenisManuver.BELOK_KANAN -> Icons.Default.TurnRight
+    JenisManuver.BELOK_KIRI -> Icons.Default.TurnLeft
+    JenisManuver.AGAK_KANAN -> Icons.Default.TurnSlightRight
+    JenisManuver.AGAK_KIRI -> Icons.Default.TurnSlightLeft
+    JenisManuver.TAJAM_KANAN -> Icons.Default.TurnSharpRight
+    JenisManuver.TAJAM_KIRI -> Icons.Default.TurnSharpLeft
+    JenisManuver.PUTAR_BALIK -> Icons.Default.UTurnLeft
+    JenisManuver.BUNDARAN -> Icons.Default.RoundaboutRight
+    JenisManuver.TIBA -> Icons.Default.Flag
+    JenisManuver.LURUS, JenisManuver.MULAI -> Icons.Default.Straight
+    else -> Icons.Default.Navigation
+}
+
+/** Judul pendek untuk kartu manuver (tanpa angka jarak). */
+private fun teksManuver(jenis: JenisManuver?, namaJalan: String?): String {
+    val ke = if (!namaJalan.isNullOrBlank()) " ke $namaJalan" else ""
+    return when (jenis) {
+        JenisManuver.BELOK_KANAN -> "Belok kanan$ke"
+        JenisManuver.BELOK_KIRI -> "Belok kiri$ke"
+        JenisManuver.AGAK_KANAN -> "Agak ke kanan$ke"
+        JenisManuver.AGAK_KIRI -> "Agak ke kiri$ke"
+        JenisManuver.TAJAM_KANAN -> "Tajam ke kanan$ke"
+        JenisManuver.TAJAM_KIRI -> "Tajam ke kiri$ke"
+        JenisManuver.PUTAR_BALIK -> "Putar balik$ke"
+        JenisManuver.BUNDARAN -> "Masuk bundaran$ke"
+        JenisManuver.TIBA -> "Sampai di tujuan"
+        JenisManuver.LURUS, JenisManuver.MULAI -> "Lurus terus$ke"
+        else -> "Lanjutkan perjalanan$ke"
+    }
+}
+
+// --------------------------------------------------------------- kartu resto
 @Composable
-private fun RestoDetailsCard(
-    isNavigating: Boolean,
-    onToggleNavigation: () -> Unit,
-    onOpenGoogleMaps: () -> Unit,
-    onFinishTrip: () -> Unit
+private fun KartuResto(
+    resto: Restaurant?,
+    ringkasanJalan: List<String>,
+    navigasiAktif: Boolean,
+    onMulaiNavigasi: () -> Unit,
+    onHentikanNavigasi: () -> Unit,
+    onTiba: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.Top,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Default.Storefront, contentDescription = null, tint = TertiaryContainer, modifier = Modifier.size(18.dp))
-                        Text("Bakso Solo Samrat - Se...", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = OnSurfaceText)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Storefront,
+                            contentDescription = null,
+                            tint = TertiaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = resto?.name ?: "—",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = OnSurfaceText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Text("Jl. Suryo No. 40, Senopati, Kebayor...", fontSize = 11.sp, color = OnSurfaceVariant)
                 }
 
-                Surface(
-                    color = SecondaryContainer,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
+                Surface(color = SecondaryContainer, shape = RoundedCornerShape(12.dp)) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Box(modifier = Modifier.size(6.dp).background(SecondaryColor, CircleShape))
-                        Text("Buka s/d 22:00", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = OnSecondaryContainer)
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(SecondaryColor, CircleShape)
+                        )
+                        Text(
+                            text = resto?.openingHours ?: "—",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = OnSecondaryContainer,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
 
-            Row(
+            // Alamat resto: satu baris penuh, digeser sedikit ke bawah dari nama
+            // resto — jadi teksnya memanjang ke kanan, bukan turun jadi dua baris.
+            Text(
+                text = resto?.address ?: resto?.location ?: "Alamat belum tersedia",
+                fontSize = 11.sp,
+                color = OnSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SurfaceContainerLow, RoundedCornerShape(10.dp))
-                    .padding(10.dp),
+                    .padding(top = 2.dp),
+            )
+
+            // Ringkasan jalan: Jl. posisi user > Jl. berikutnya > nama resto
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.Groups, contentDescription = null, tint = SecondaryColor, modifier = Modifier.size(18.dp))
-                Text(
-                    text = "Kondisi Resto: Sedang Ramai Santai (Meja tersedia ~4 spot)",
-                    fontSize = 11.sp,
-                    color = OnSurfaceVariant
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .background(SurfaceContainerHigh, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("1", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = OnSurfaceText)
+                ringkasanJalan.take(3).forEachIndexed { i, nama ->
+                    if (i > 0) {
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = OnSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
+                        )
                     }
-                    Text("Jl. Cikajang", fontSize = 11.sp, color = OnSurfaceVariant)
-                }
-
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(16.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .background(PrimaryContainer.copy(alpha = 0.3f), CircleShape),
-                        contentAlignment = Alignment.Center
+                    Surface(
+                        color = if (i == 0) SurfaceContainerHigh else PrimaryContainer.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(8.dp),
                     ) {
-                        Text("2", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryColor)
+                        Text(
+                            text = nama,
+                            fontSize = 10.sp,
+                            fontWeight = if (i == 0) FontWeight.SemiBold else FontWeight.Bold,
+                            color = if (i == 0) OnSurfaceText else PrimaryColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                        )
                     }
-                    Text("Jl. Suryo", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = OnSurfaceText)
-                }
-
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(16.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Default.Flag, contentDescription = null, tint = PrimaryColor, modifier = Modifier.size(16.dp))
-                    Text("Samrat", fontSize = 11.sp, color = OnSurfaceVariant)
                 }
             }
 
             Button(
-                onClick = onToggleNavigation,
+                onClick = if (navigasiAktif) onHentikanNavigasi else onMulaiNavigasi,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isNavigating) TertiaryContainer else PrimaryColor
+                    containerColor = if (navigasiAktif) TertiaryContainer else PrimaryColor
                 ),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
             ) {
                 Icon(Icons.Default.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isNavigating) "Navigasi Aktif ⏸️" else "Mulai Navigasi Langsung 🧭",
+                    text = if (navigasiAktif) "Hentikan Navigasi" else "Mulai Navigasi",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
                 )
             }
 
-            Row(
+            // "Tiba di Lokasi": lebar penuh & tinggi sama seperti "Mulai
+            // Navigasi", persis di bawahnya.
+            Button(
+                onClick = onTiba,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SecondaryContainer,
+                    contentColor = OnSecondaryContainer,
+                ),
+                shape = RoundedCornerShape(12.dp),
             ) {
-                Surface(
-                    onClick = onOpenGoogleMaps,
-                    modifier = Modifier.weight(1f),
-                    color = SurfaceContainerHigh,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.OpenInNew, contentDescription = null, tint = SecondaryColor, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Buka Google Maps", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = OnSurfaceText)
-                    }
-                }
-
-                Surface(
-                    onClick = onFinishTrip,
-                    modifier = Modifier.weight(1f),
-                    color = SecondaryContainer,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = OnSecondaryContainer, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Tiba di Lokasi", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = OnSecondaryContainer)
-                    }
-                }
+                Icon(
+                    Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Tiba di Lokasi",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ArrivalModalDialog(onDismiss: () -> Unit) {
+private fun ModalTiba(namaResto: String, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(16.dp),
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .size(56.dp)
                         .background(SecondaryContainer, CircleShape),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Default.Celebration, contentDescription = null, tint = OnSecondaryContainer, modifier = Modifier.size(32.dp))
+                    Icon(
+                        Icons.Default.Celebration,
+                        contentDescription = null,
+                        tint = OnSecondaryContainer,
+                        modifier = Modifier.size(32.dp),
+                    )
                 }
 
-                Text("Kamu Sudah Sampai!", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OnSurfaceText)
                 Text(
-                    "Selamat menikmati semangkuk hangat Bakso Solo Samrat Senopati. Mau lihat daftar menu?",
+                    "Kamu Sudah Sampai!",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = OnSurfaceText,
+                )
+                Text(
+                    "Selamat menikmati di $namaResto. Jangan lupa bagikan pengalamanmu!",
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
-                    color = OnSurfaceVariant
+                    color = OnSurfaceVariant,
                 )
 
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryColor)
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryColor),
                 ) {
-                    Text("Lihat Menu Meja 🍲", fontWeight = FontWeight.Bold)
-                }
-
-                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                    Text("Tutup", color = OnSurfaceVariant)
+                    Text("Tutup", fontWeight = FontWeight.Bold)
                 }
             }
         }
-    }
-}
-
-@Preview(
-    name = "Map Location Screen Preview",
-    showBackground = true,
-    showSystemUi = true,
-    device = "id:pixel_6"
-)
-@Composable
-fun MapLocationScreenPreview() {
-    MaterialTheme {
-        MapLocationScreen()
     }
 }

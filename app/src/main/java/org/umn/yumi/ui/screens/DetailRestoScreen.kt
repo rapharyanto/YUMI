@@ -73,6 +73,7 @@ fun DetailRestoScreen(
     restoId: Int,
     onBack: () -> Unit = {},
     onNavigate: (String) -> Unit = {},
+    onBukaRute: (Int) -> Unit = {},
     onBagikan: (String) -> Unit = {},
     tersimpan: Boolean = false,
     onBookmark: () -> Unit = {},
@@ -161,7 +162,7 @@ fun DetailRestoScreen(
                         modifier = Modifier
                             .weight(1.2f)
                             .height(46.dp)
-                            .clickable { onNavigate("map") },
+                            .clickable { onBukaRute(restoId) },
                         color = RestoRed,
                         shape = RoundedCornerShape(14.dp)
                     ) {
@@ -461,7 +462,7 @@ fun DetailRestoScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(45.dp)
-                                .clickable { onNavigate("map") },
+                                .clickable { onBukaRute(restoId) },
                             color = RestoRed,
                             shape = RoundedCornerShape(13.dp)
                         ) {

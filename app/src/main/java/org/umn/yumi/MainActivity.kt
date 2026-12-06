@@ -292,6 +292,21 @@ fun AppNavigation(
             }
         }
 
+        // 8b. Halaman rute menuju resto terpilih (dari Detail Resto -> "Buka Rute")
+        composable(
+            route = "rute/{restoId}",
+            arguments = listOf(
+                navArgument("restoId") { type = NavType.IntType }
+            )
+        ) { backStackEntry ->
+            val restoId = backStackEntry.arguments?.getInt("restoId") ?: 0
+
+            org.umn.yumi.ui.screens.MapLocationScreen(
+                restoId = restoId,
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
         // 9. Voice AI (SpeechRecognizer + Gemini + TTS)
         composable("voice") {
             LayarDenganBottomNav(
@@ -322,6 +337,9 @@ fun AppNavigation(
                 restoId = restoId,
                 onBack = { navController.popBackStack() },
                 onNavigate = { tujuan -> if (tujuan == "map") pindahKe("map") },
+                // "Buka Rute" / "Arahkan Rute" -> halaman rute untuk resto INI,
+                // membawa restoId supaya rute mengarah ke resto yang dipilih.
+                onBukaRute = { id -> navController.navigate("rute/$id") },
                 onBagikan = { nama -> Bagikan.kirim(context, nama, restoId) },
                 tersimpan = Tersimpan.berisi(restoId),
                 onBookmark = {

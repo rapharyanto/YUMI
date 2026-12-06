@@ -4,16 +4,22 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -71,6 +77,39 @@ fun rememberPosisiUser(): PosisiUser {
         }
     }
     return posisi
+}
+
+/**
+ * Ikuti posisi user secara berkala selama [aktif] — dipakai saat navigasi
+ * berjalan supaya arahan belokan ikut maju mengikuti pergerakan.
+ * Callback otomatis dilepas saat [aktif] jadi false atau layar ditutup.
+ */
+@SuppressLint("MissingPermission")
+@Composable
+fun LacakPosisiUser(aktif: Boolean, onPosisi: (PosisiUser) -> Unit) {
+    val context = LocalContext.current
+    val callbackTerbaru by rememberUpdatedState(onPosisi)
+
+    DisposableEffect(aktif, context) {
+        if (!aktif || !punyaIzinLokasi(context)) {
+            onDispose { }
+        } else {
+            val client = LocationServices.getFusedLocationProviderClient(context)
+            val permintaan = LocationRequest.Builder(
+                Priority.PRIORITY_HIGH_ACCURACY,
+                3_000L,
+            ).setMinUpdateIntervalMillis(2_000L).build()
+            val callback = object : LocationCallback() {
+                override fun onLocationResult(hasil: LocationResult) {
+                    hasil.lastLocation?.let {
+                        callbackTerbaru(PosisiUser(it.latitude, it.longitude, true))
+                    }
+                }
+            }
+            client.requestLocationUpdates(permintaan, callback, Looper.getMainLooper())
+            onDispose { client.removeLocationUpdates(callback) }
+        }
+    }
 }
 
 @SuppressLint("MissingPermission")
