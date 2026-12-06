@@ -17,6 +17,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,6 +66,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -76,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,10 +92,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import org.umn.yumi.R
 import org.umn.yumi.data.model.JamBuka
 import org.umn.yumi.data.model.Restaurant
-import org.umn.yumi.ui.screens.homepage.LocalRestoImages
+import org.umn.yumi.data.model.fotoGedungModel
 import org.umn.yumi.ui.viewmodel.VoiceAiViewModel
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -347,11 +349,21 @@ fun VoiceAiScreen(
         }
 
         // Kontrol suara/teks dipatok di bawah supaya selalu bisa dijangkau.
+        //
+        // Padding bawah ditambah TonjolanTombolVoice: kolom ini sekarang turun
+        // sampai bibir bar merah (PaddingIsi), jadi teks lokasi paling bawah
+        // digeser naik supaya tidak tertimpa tombol Voice AI yang menonjol
+        // 20.dp ke atas bar. Tinggi area chat tidak berubah.
         Box(
             Modifier
                 .fillMaxWidth()
                 .background(V.bg)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = 8.dp + TonjolanTombolVoice,
+                )
         ) {
             KontrolBawah(
                 modeTeks = modeTeks,
@@ -734,7 +746,9 @@ private fun BagianRekomendasi(
         } else {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(vertical = 4.dp),
+                // Ruang ekstra di atas/bawah/kanan supaya bayangan kartu tidak
+                // terpotong oleh batas LazyRow (yang meng-clip isinya).
+                contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp, end = 8.dp),
             ) {
                 items(restos, key = { it.id }) { r ->
                     KartuResto(
@@ -759,12 +773,19 @@ private fun KartuResto(
     onArahkan: () -> Unit,
 ) {
     val buka = JamBuka.sedangBuka(resto.openingHours)
+    val bentuk = RoundedCornerShape(14.dp)
     Column(
         Modifier
             .width(260.dp)
             .height(310.dp)
-            .clip(RoundedCornerShape(12.dp))
+            // Garis tepi + bayangan lembut: kartunya putih di atas latar yang
+            // juga hampir putih, jadi tanpa keduanya batas kartu tidak terlihat.
+            // shadow() dipasang SEBELUM clip() supaya bayangannya digambar di
+            // luar bentuk kartu, bukan terpotong di dalamnya.
+            .shadow(elevation = 6.dp, shape = bentuk, clip = false)
+            .clip(bentuk)
             .background(Color.White)
+            .border(1.dp, V.garis, bentuk)
             .padding(8.dp)
     ) {
         Box(
@@ -775,10 +796,7 @@ private fun KartuResto(
                 .background(V.lavender)
         ) {
             AsyncImage(
-                model = resto.imageUrl
-                    ?: resto.localImageRes
-                    ?: LocalRestoImages.forName(resto.name)
-                    ?: R.drawable.logo_yumi_transparant,
+                model = resto.fotoGedungModel,
                 contentDescription = resto.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -930,22 +948,32 @@ private fun KontrolBawah(
         "Mie ayam terdekat",
     )
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Baris contoh prompt. Tiap chip diberi garis tepi tipis + bayangan
+        // supaya terbaca sebagai tombol yang bisa ditekan, bukan teks
+        // mengambang. padding(vertical) memberi ruang agar bayangannya tidak
+        // terpotong oleh batas area scroll.
         Row(
             Modifier
                 .fillMaxWidth()
+                .padding(vertical = 3.dp)
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             saran.forEach { teks ->
-                Row(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable { onSaran(teks) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White,
+                    border = BorderStroke(1.dp, V.garis),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.clickable { onSaran(teks) },
                 ) {
-                    Text(teks, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = V.muted)
+                    Text(
+                        teks,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = V.muted,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
                 }
             }
         }
@@ -984,12 +1012,17 @@ private fun KontrolBawah(
                 }
             }
         } else {
+            // Dua kolom ini memakai tinggi area tombol yang SAMA (80dp) supaya
+            // label "Bicara" dan "Jeda" duduk sejajar. Sebelumnya kolom Bicara
+            // setinggi 80dp (karena halo) sementara Jeda 56dp, jadi teks Jeda
+            // tampak melayang lebih rendah dan gayanya pun beda (tidak bold,
+            // warna pudar). Sekarang keduanya pakai gaya label yang identik.
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                KolomKontrol(label = if (mendengar) "Mendengar..." else "Bicara") {
                     Box(contentAlignment = Alignment.Center) {
                         Box(
                             Modifier
@@ -1014,16 +1047,9 @@ private fun KontrolBawah(
                             Icon(Icons.Rounded.Mic, "Bicara", tint = Color.White, modifier = Modifier.size(28.dp))
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        if (mendengar) "Mendengar..." else "Bicara",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = V.ink,
-                    )
                 }
                 Spacer(Modifier.width(24.dp))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                KolomKontrol(label = "Jeda") {
                     Box(
                         Modifier
                             .size(56.dp)
@@ -1035,14 +1061,28 @@ private fun KontrolBawah(
                     ) {
                         Icon(Icons.Rounded.Stop, "Jeda", tint = V.ink, modifier = Modifier.size(28.dp))
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text("Jeda", fontSize = 12.sp, color = V.muted)
                 }
             }
         }
 
         Spacer(Modifier.height(10.dp))
         Text(lokasiTeks, fontSize = 11.sp, color = V.muted)
+    }
+}
+
+/**
+ * Satu tombol kontrol + label di bawahnya.
+ *
+ * Area tombol dikunci setinggi 80dp supaya dua kolom bersebelahan (Bicara &
+ * Jeda) punya tinggi identik, sehingga labelnya otomatis sejajar. Tanpa ini
+ * label akan bergeser mengikuti tinggi tombol masing-masing.
+ */
+@Composable
+private fun KolomKontrol(label: String, tombol: @Composable () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(80.dp), contentAlignment = Alignment.Center) { tombol() }
+        Spacer(Modifier.height(8.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = V.ink)
     }
 }
 

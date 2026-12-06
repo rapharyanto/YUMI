@@ -1,8 +1,5 @@
 package org.umn.yumi.data.model
 
-import org.umn.yumi.R
-import org.umn.yumi.ui.screens.homepage.LocalRestoImages
-
 /**
  * Mengubah satu baris tabel `restaurants` menjadi data halaman detail.
  *
@@ -14,7 +11,6 @@ fun Restaurant.keDetail(userLat: Double, userLng: Double): RestoDetailData =
         id = id,
         name = name,
         category = category,
-        image = localImageRes ?: LocalRestoImages.forName(name) ?: R.drawable.nasi_padang,
         imageUrl = imageUrl,
         location = address ?: location,
         rating = ratingText,
@@ -28,6 +24,8 @@ fun Restaurant.keDetail(userLat: Double, userLng: Double): RestoDetailData =
         priceMin = priceMin,
         priceMax = priceMax,
         phone = phone,
+        fotoGedung = fotoGedung,
+        menuFoto = menuFoto.orEmpty(),
     )
 
 private val HARI = mapOf(

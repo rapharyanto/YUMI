@@ -11,7 +11,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Coffee
@@ -74,9 +74,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.R
 import org.umn.yumi.data.model.*
 import org.umn.yumi.data.repository.Tersimpan
-import org.umn.yumi.ui.screens.homepage.LocalRestoImages
+import org.umn.yumi.ui.components.TopNavBar
+import org.umn.yumi.ui.theme.YumiCream
 import org.umn.yumi.ui.viewmodel.ProfileViewModel
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -85,6 +87,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 
 
 private val PfMerah = Color(0xFFA51C1C)
@@ -107,6 +110,8 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
     fotoProfil: String? = "foto_profil",
     onBukaResto: (Int) -> Unit = {},
+    /** Dipanggil setelah user menekan "Keluar Akun" dan mengonfirmasi. */
+    onLogout: () -> Unit = {},
     viewModel: ProfileViewModel = viewModel(),
 ) {
 
@@ -145,6 +150,9 @@ fun ProfileScreen(
     val memuatRiwayat = viewModel.memuatRiwayat
 
     var tampilGantiNama by remember { mutableStateOf(false) }
+    // Dialog konfirmasi keluar akun. Sengaja pakai konfirmasi: tombolnya ada
+    // di paling bawah daftar, gampang kepencet tanpa sengaja saat scroll.
+    var tampilKonfirmasiKeluar by remember { mutableStateOf(false) }
 
     // Pemilih foto dari galeri. Hasilnya diperkecil ke 256 px lalu disimpan
     // sebagai base64 di kolom avatar_base64 tabel profiles.
@@ -165,10 +173,14 @@ fun ProfileScreen(
             containerColor = PfBg,
             contentWindowInsets = WindowInsets(0),
             topBar = {
-                TopBar(fotoProfil, adaNotifBaru) {
-                    tampilNotif = true
-                    adaNotifBaru = false
-                }
+                // Header yang sama dengan Beranda + tombol notifikasi.
+                TopBar(
+                    adaNotifBaru = adaNotifBaru,
+                    onNotif = {
+                        tampilNotif = true
+                        adaNotifBaru = false
+                    },
+                )
             }
         ) { padding ->
 
@@ -264,6 +276,11 @@ fun ProfileScreen(
                     }
                 }
 
+                // Tombol keluar ditaruh paling bawah, setelah seluruh isi profil.
+                // Bukan di header: aksi ini destruktif, jadi lebih baik tidak
+                // berdekatan dengan tombol yang sering dipakai.
+                item { TombolKeluarAkun(onClick = { tampilKonfirmasiKeluar = true }) }
+
                 item { Spacer(Modifier.height(16.dp)) }
             }
         }
@@ -284,56 +301,86 @@ fun ProfileScreen(
         if (tampilPencapaian) SheetPencapaian(viewModel.daftarPencapaian, onTutup = { tampilPencapaian = false })
         if (tampilNotif) SheetNotifikasi(viewModel.daftarNotif, onTutup = { tampilNotif = false })
         if (tampilSetelan) SheetSetelan(viewModel, onTutup = { tampilSetelan = false })
+
+        if (tampilKonfirmasiKeluar) {
+            DialogKonfirmasiKeluar(
+                onTutup = { tampilKonfirmasiKeluar = false },
+                onKeluar = {
+                    tampilKonfirmasiKeluar = false
+                    onLogout()
+                }
+            )
+        }
     }
 }
 
-fun namaFoto(nama: String): String =
-    "foto_" + nama.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
-
+/**
+ * Foto Gedung untuk kartu "Tempat Tersimpan" di Profil.
+ *
+ * Model gambarnya datang dari `Restaurant.fotoGedungModel` — sumber yang sama
+ * dengan kartu For You, Nearby, header Detail, dan bento Peta. Sebelumnya
+ * kartu ini menebak nama drawable dari nama resto (`foto_<nama>`), yang
+ * hampir selalu tidak ada, sehingga yang tampil cuma gradasi kosong.
+ *
+ * [warna] tetap dipertahankan sebagai alas gradasi: terlihat sesaat saat
+ * gambar dimuat dan jadi latar kalau gambarnya gagal.
+ */
 @Composable
-fun FotoAtauGradasi(
-    foto: String?,
+fun FotoGedungKartu(
+    model: Any?,
     modifier: Modifier,
     warna: List<Color> = listOf(Color(0xFFE9B49A), Color(0xFFB5701A)),
     konten: @Composable BoxScope.() -> Unit = {}
 ) {
-    val context = LocalContext.current
-    val idFoto = remember(foto) {
-        if (foto == null) 0 else context.resources.getIdentifier(foto, "drawable", context.packageName)
-    }
     Box(modifier) {
-        if (idFoto != 0) {
-            Image(painterResource(idFoto), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(warna)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Person, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(36.dp))
-            }
-        }
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(warna)))
+        AsyncImage(
+            model = model,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            placeholder = painterResource(id = R.drawable.logo_yumi_transparant),
+            error = painterResource(id = R.drawable.logo_yumi_transparant),
+            modifier = Modifier.fillMaxSize()
+        )
         konten()
     }
 }
 
 
+/**
+ * Header halaman Profil: memakai [TopNavBar] yang sama dengan Beranda,
+ * Jelajah, dan Peta (logo YUMI + kecamatan user + foto profil), dengan
+ * tambahan tombol notifikasi di sisi kanan.
+ */
 @Composable
-fun TopBar(fotoProfil: String?, adaNotifBaru: Boolean, onNotif: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(PfBg).statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Outlined.LocationOn, null, tint = PfMerah, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text("Jakarta Selatan", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = PfInk)
-        Icon(Icons.Filled.KeyboardArrowDown, null, tint = PfInk, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.clip(CircleShape).clickable(onClick = onNotif).padding(6.dp)) {
-            Icon(Icons.Outlined.Notifications, "Notifikasi", tint = PfInk, modifier = Modifier.size(22.dp))
-            if (adaNotifBaru) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(PfOranyeMerah).align(Alignment.TopEnd))
+fun TopBar(adaNotifBaru: Boolean, onNotif: () -> Unit) {
+    TopNavBar(
+        onProfilClick = {},
+        aksiKanan = {
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onNotif)
+                    .padding(6.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.Notifications,
+                    "Notifikasi",
+                    tint = YumiCream,
+                    modifier = Modifier.size(22.dp)
+                )
+                if (adaNotifBaru) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(PfOranyeMerah)
+                            .align(Alignment.TopEnd)
+                    )
+                }
             }
-        }
-        Spacer(Modifier.width(12.dp))
-        FotoAtauGradasi(fotoProfil, Modifier.size(30.dp).clip(CircleShape))
-    }
+        },
+    )
 }
 
 @Composable
@@ -517,9 +564,9 @@ fun RestoCardAsli(
                 .clickable { onClick() },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FotoAtauGradasi(
-                namaFoto(r.name),
-                Modifier.size(width = 84.dp, height = 96.dp).clip(RoundedCornerShape(12.dp)),
+            FotoGedungKartu(
+                model = r.fotoGedungModel,
+                modifier = Modifier.size(width = 84.dp, height = 96.dp).clip(RoundedCornerShape(12.dp)),
                 warna = listOf(Color(0xFFD9A066), Color(0xFF7A4A21))
             ) {
                 Row(
@@ -793,6 +840,81 @@ fun KartuKosongRiwayat() {
             )
         }
     }
+}
+
+/**
+ * Tombol "Keluar Akun" di dasar halaman Profil.
+ *
+ * Gayanya sengaja beda dari kartu lain: latar putih + garis tepi merah tipis +
+ * teks merah, supaya terbaca sebagai aksi keluar dan bukan menu biasa. Bukan
+ * tombol merah penuh, karena keluar akun tidak boleh terlihat seperti ajakan.
+ */
+@Composable
+fun TombolKeluarAkun(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(PfCard)
+            .border(
+                BorderStroke(1.dp, PfMerah.copy(alpha = 0.35f)),
+                RoundedCornerShape(16.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.AutoMirrored.Filled.Logout,
+            null,
+            tint = PfMerah,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Keluar Akun",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = PfMerah
+        )
+    }
+}
+
+/** Konfirmasi sebelum benar-benar keluar — mencegah tap tak sengaja. */
+@Composable
+fun DialogKonfirmasiKeluar(onTutup: () -> Unit, onKeluar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onTutup,
+        title = {
+            Text(
+                "Keluar dari akun?",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = PfInk
+            )
+        },
+        text = {
+            Text(
+                "Kamu akan kembali ke halaman awal dan harus masuk lagi untuk " +
+                    "melihat resto tersimpan serta riwayat kunjunganmu. " +
+                    "Datamu tidak dihapus.",
+                fontSize = 12.sp,
+                color = PfMuted,
+                lineHeight = 18.sp
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onKeluar) {
+                Text("Keluar", color = PfMerah, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onTutup) {
+                Text("Batal", color = PfMuted)
+            }
+        }
+    )
 }
 
 /** Dialog ganti username. */

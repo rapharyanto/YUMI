@@ -39,83 +39,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import org.umn.yumi.R
 import org.umn.yumi.ui.icons.BookmarkTerisi
 import org.umn.yumi.ui.screens.HomeNearby
 import org.umn.yumi.ui.theme.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.umn.yumi.data.repository.Tersimpan
+import org.umn.yumi.ui.components.ChipTag
+import org.umn.yumi.ui.components.TopNavBar
 import org.umn.yumi.ui.viewmodel.ForYouViewModel
 
-// Bentuk Wave Header
-val HeaderWaveShape = GenericShape { size, _ ->
-    moveTo(0f, 0f)
-    lineTo(size.width, 0f)
-    lineTo(size.width, size.height - 25f)
-    cubicTo(
-        size.width * 0.75f, size.height + 10f,
-        size.width * 0.25f, size.height + 10f,
-        0f, size.height - 25f
-    )
-    close()
-}
+// Bentuk Wave Header dipindah ke ui/components/TopNavBar.kt supaya Beranda,
+// Jelajah, Peta, dan Profil memakai header yang benar-benar sama.
 
 @Composable
 fun Header(modifier: Modifier = Modifier, onProfilClick: () -> Unit = {}) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(95.dp)
-            .clip(HeaderWaveShape)
-            .background(color = YumiRed)
-            .padding(start = 16.dp, end = 16.dp, top = 24.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.logo_yumi_transparant),
-                    contentDescription = "LOGO YUMI",
-                    modifier = Modifier.size(70.dp)
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(100.dp),
-                    color = YumiCream,
-                    modifier = Modifier.height(38.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_location),
-                            contentDescription = "Location Icon",
-                            colorFilter = ColorFilter.tint(YumiRed),
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Text(
-                            text = "Gading Serpong",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = YumiTextDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            AvatarPengguna(ukuran = 36.dp, onClick = onProfilClick)
-        }
-    }
+    TopNavBar(modifier = modifier, onProfilClick = onProfilClick)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,6 +69,8 @@ fun HomeForYou(
     onShareClick: (Int, String) -> Unit = { _, _ -> },
     onBookmarkClick: (Int) -> Unit = {},
     onProfilClick: () -> Unit = {},
+    // Tombol "Tanya Sekarang!" di banner Voice AI -> halaman Voice AI.
+    onVoiceClick: () -> Unit = {},
     viewModel: ForYouViewModel = viewModel(),
 ) {
     Column(
@@ -218,8 +160,22 @@ fun HomeForYou(
             }
         }
 
-        val forYouList = viewModel.forYouList
-        val forYouDetailsList = viewModel.forYouDetailsList
+        val kartu = viewModel.kartu
+
+        // ---------------------------------------------------- infinite scroll
+        // Begitu kartu ke-3 dari belakang mulai terlihat, satu putaran acak
+        // baru ditambahkan di bawah. Putaran berikutnya mengacak ulang SELURUH
+        // katalog, jadi urutannya tidak pernah terasa mengulang pola yang sama.
+        val hampirDasar by remember(listState) {
+            derivedStateOf {
+                val info = listState.layoutInfo
+                val terakhir = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+                info.totalItemsCount > 0 && terakhir >= info.totalItemsCount - 3
+            }
+        }
+        LaunchedEffect(hampirDasar) {
+            if (hampirDasar) viewModel.tambahPutaran()
+        }
 
         // Tarik layar ke bawah untuk mengacak ulang rekomendasi dari database.
         PullToRefreshBox(
@@ -233,58 +189,11 @@ fun HomeForYou(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 100.dp)
+            // bottom cuma 16.dp: batas bawah daftar sudah dipotong sampai bibir
+            // bar merah oleh PaddingIsi(), jadi 100.dp yang lama hanya
+            // menyisakan pita kosong di atas tombol Voice AI.
+            contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
         ) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = "Lagi BM Apa Nih?",
-                        color = YumiBlackSubTitle,
-                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = "Pilih mood kulinermu hari ini",
-                        color = YumiTextDark,
-                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    )
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        val categories = viewModel.categories
-                        categories.forEach { (name, imgRes) ->
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(id = imgRes),
-                                    contentDescription = name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(58.dp)
-                                        .clip(CircleShape)
-                                )
-                                Text(
-                                    text = name,
-                                    color = YumiBlackSubTitle,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             item {
                 Box(
                     modifier = Modifier
@@ -345,6 +254,7 @@ fun HomeForYou(
                                     Spacer(modifier = Modifier.height(2.dp))
 
                                     Surface(
+                                        onClick = onVoiceClick,
                                         shape = RoundedCornerShape(100.dp),
                                         color = YumiCream,
                                         modifier = Modifier.height(34.dp)
@@ -426,7 +336,7 @@ fun HomeForYou(
                 }
             }
 
-            if (viewModel.memuat && forYouList.isEmpty()) {
+            if (viewModel.memuat && kartu.isEmpty()) {
                 item {
                     Box(
                         modifier = Modifier
@@ -450,30 +360,26 @@ fun HomeForYou(
                 }
             }
 
-            forYouList.forEachIndexed { index, item ->
-                val details = forYouDetailsList[index]
-                // Baris database asli di balik kartu ini, dipakai untuk
-                // bookmark, share, dan membuka halaman detail.
-                val resto = viewModel.daftar.getOrNull(index)
-                item {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        RestaurantCardItem(
-                            imageRes = item.first,
-                            title = item.second,
-                            category = item.third,
-                            price = details.price,
-                            hours = details.hours,
-                            location = details.location,
-                            distance = details.distance,
-                            rating = details.rating,
-                            viewers = details.viewers,
-                            tags = details.tags,
-                            isBookmarked = resto != null && Tersimpan.berisi(resto.id),
-                            onCardClick = { resto?.let { onRestoClick(it.id) } },
-                            onShareClick = { resto?.let { onShareClick(it.id, it.name) } },
-                            onBookmarkClick = { resto?.let { onBookmarkClick(it.id) } }
-                        )
-                    }
+            // Kartu resto. Sengaja TANPA `key` unik: resto yang sama memang
+            // boleh muncul lagi di putaran berikutnya (infinite scroll).
+            items(kartu) { k ->
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    RestaurantCardItem(
+                        imageModel = k.gambar,
+                        title = k.judul,
+                        category = k.subjudul,
+                        price = k.detail.price,
+                        hours = k.detail.hours,
+                        location = k.detail.location,
+                        distance = k.detail.distance,
+                        rating = k.detail.rating,
+                        viewers = k.detail.viewers,
+                        tags = k.detail.tags,
+                        isBookmarked = Tersimpan.berisi(k.resto.id),
+                        onCardClick = { onRestoClick(k.resto.id) },
+                        onShareClick = { onShareClick(k.resto.id, k.resto.name) },
+                        onBookmarkClick = { onBookmarkClick(k.resto.id) }
+                    )
                 }
             }
         }
@@ -485,7 +391,7 @@ fun HomeForYou(
 
 @Composable
 fun RestaurantCardItem(
-    imageRes: Int,
+    imageModel: Any?,
     title: String,
     category: String,
     price: String,
@@ -502,7 +408,9 @@ fun RestaurantCardItem(
 ) {
     Card(
         shape = RoundedCornerShape(25.dp),
-        colors = CardDefaults.cardColors(containerColor = YumiCardCream),
+        // Putih, bukan krem: background Beranda sudah beige (YumiCream), jadi
+        // kartu krem nyaris menyatu dan batas kartunya hilang.
+        colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -513,10 +421,12 @@ fun RestaurantCardItem(
                 .fillMaxWidth()
                 .wrapContentHeight()
         ) {
-            Image(
-                painter = painterResource(id = imageRes),
+            AsyncImage(
+                model = imageModel,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
+                placeholder = painterResource(id = R.drawable.logo_yumi_transparant),
+                error = painterResource(id = R.drawable.logo_yumi_transparant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(160.dp)
@@ -527,7 +437,7 @@ fun RestaurantCardItem(
                     .fillMaxWidth()
                     .padding(top = 100.dp)
                     .clip(RoundedCornerShape(topStart = 25.dp, topEnd = 25.dp))
-                    .background(YumiCardCream)
+                    .background(Color.White)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
@@ -641,56 +551,14 @@ fun RestaurantCardItem(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
+                // Chip tag. Warnanya diatur di satu tempat
+                // (ui/components/ChipTag.kt) supaya tag yang sama tidak pernah
+                // beda warna antara For You, Nearby, dan layar lain.
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(tags) { tag ->
-                        val (bgColor, textColor) = when (tag) {
-                            "Halal" -> Pair(YumiGreenBG, YumiGreen)
-                            "Nongkrong", "Casual Dinner", "Antrian Panjang" -> Pair(YumiBlueBG, YumiBlue)
-                            else -> Pair(YumiOrangeBG, YumiOrangeSecondary)
-                        }
-
-                        Surface(
-                            color = bgColor,
-                            shape = RoundedCornerShape(100.dp)
-                        ) {
-                            Text(
-                                text = tag,
-                                fontSize = 12.sp,
-                                color = textColor,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Surface(
-                color = YumiOrangeSecondary,
-                shape = RoundedCornerShape(100.dp),
-                modifier = Modifier
-                    .padding(10.dp)
-                    .align(Alignment.TopStart)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_viral),
-                        contentDescription = "Viral",
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = "Viral",
-                        color = YumiCream,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    items(tags) { tag -> ChipTag(tag) }
                 }
             }
 
@@ -720,24 +588,6 @@ fun RestaurantCardItem(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                }
-            }
-
-            Surface(
-                color = Color.Black.copy(alpha = 0.5f),
-                shape = CircleShape,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = 35.dp)
-                    .size(50.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_play_video),
-                        contentDescription = "Play Video",
-                        colorFilter = ColorFilter.tint(YumiCream),
-                        modifier = Modifier.size(24.dp)
-                    )
                 }
             }
 

@@ -61,4 +61,18 @@ class AuthRepository {
 
     suspend fun signInWithGoogle(context: Context, webClientId: String): Result<Boolean> =
         GoogleAuthClient(context).signInWithGoogle(webClientId)
+
+    /**
+     * Keluar dari akun: hapus sesi Firebase yang tersimpan di perangkat ini.
+     *
+     * Hanya sesi lokal yang dihapus — data user di tabel `profiles` dan
+     * `bookmarks` tetap utuh, jadi saat login lagi semua tersimpan kembali.
+     */
+    fun signOut() {
+        try {
+            auth.signOut()
+        } catch (e: Exception) {
+            // Kalau Firebase belum siap, biarkan: SesiUser akan jatuh ke mode tamu.
+        }
+    }
 }

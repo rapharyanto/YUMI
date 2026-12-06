@@ -1,7 +1,9 @@
 package org.umn.yumi.ui.screens
 
-import androidx.compose.foundation.Image
-import androidx.compose.ui.tooling.preview.Preview
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,16 +45,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.tooling.preview.Preview
+import coil.compose.AsyncImage
 import org.umn.yumi.R
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.data.model.ItemMenuPopuler
 import org.umn.yumi.data.model.RestoDetailData
 import org.umn.yumi.data.model.Ulasan
+import org.umn.yumi.ui.components.ChipTag
 import org.umn.yumi.ui.viewmodel.DetailViewModel
 
 private val RestoRed = Color(0xFFA51C1C)
@@ -66,13 +74,19 @@ private val RestoGreenText = Color(0xFF34734B)
 private val RestoWhite = Color(0xFFFFFFFF)
 private val RestoSoftRed = Color(0xFFF8E8E1)
 
+// Glyph "⌖" (U+2316) dan "◷" (U+25F7) tidak ada di Roboto, jadi digambar oleh
+// font fallback simbol yang ink-nya lebih kecil dari em-box. Dinaikkan dari
+// 15.sp supaya tinggi ink-nya setara "Rp" 15.sp (±31 px di layar 440 dpi).
+// Detail alasannya ada di komentar RestoInfoLine().
+private val IkonLokasiSize = 21.sp
+private val IkonJamSize = 27.sp
+
 
 
 @Composable
 fun DetailRestoScreen(
     restoId: Int,
     onBack: () -> Unit = {},
-    onNavigate: (String) -> Unit = {},
     onBukaRute: (Int) -> Unit = {},
     onBagikan: (String) -> Unit = {},
     tersimpan: Boolean = false,
@@ -89,6 +103,8 @@ fun DetailRestoScreen(
     }
 
     val resto = viewModel.resto
+    // Dipakai tombol "Hubungi Resto" untuk membuka aplikasi telepon.
+    val konteks = LocalContext.current
 
     // Selama data dari Supabase belum turun, tampilkan indikator — bukan
     // resto contoh seperti versi lama.
@@ -278,64 +294,16 @@ fun DetailRestoScreen(
                             .height(226.dp)
                             .clip(RoundedCornerShape(18.dp))
                     ) {
-                        Image(
-                            painter = painterResource(resto.image),
+                        // Foto Gedung — sumbernya sama dengan kartu For You,
+                        // Nearby, bento Peta, dan Tempat Tersimpan di Profil.
+                        AsyncImage(
+                            model = resto.fotoGedungModel,
                             contentDescription = resto.name,
                             contentScale = ContentScale.Crop,
+                            placeholder = painterResource(id = R.drawable.logo_yumi_transparant),
+                            error = painterResource(id = R.drawable.logo_yumi_transparant),
                             modifier = Modifier.fillMaxSize()
                         )
-
-                        Surface(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(10.dp),
-                            color = RestoCream,
-                            shape = RoundedCornerShape(9.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(
-                                    horizontal = 9.dp,
-                                    vertical = 6.dp
-                                ),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(7.dp)
-                                        .background(
-                                            RestoGreenText,
-                                            CircleShape
-                                        )
-                                )
-
-                                Spacer(Modifier.width(5.dp))
-
-                                Text(
-                                    text = "Pilihan Foodies",
-                                    color = RestoText,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        Surface(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(10.dp),
-                            color = Color(0xCC3D2923),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = "▧  Foto restoran",
-                                color = RestoWhite,
-                                fontSize = 10.sp,
-                                modifier = Modifier.padding(
-                                    horizontal = 9.dp,
-                                    vertical = 6.dp
-                                )
-                            )
-                        }
                     }
                 }
             }
@@ -406,7 +374,8 @@ fun DetailRestoScreen(
                     RestoInfoLine(
                         icon = "⌖",
                         title = resto.location,
-                        subtitle = resto.distance
+                        subtitle = resto.distance,
+                        iconSize = IkonLokasiSize
                     )
 
                     Spacer(Modifier.height(10.dp))
@@ -414,7 +383,8 @@ fun DetailRestoScreen(
                     RestoInfoLine(
                         icon = "◷",
                         title = resto.openingHours,
-                        subtitle = "Jam operasional"
+                        subtitle = "Jam operasional",
+                        iconSize = IkonJamSize
                     )
 
                     Spacer(Modifier.height(10.dp))
@@ -427,100 +397,90 @@ fun DetailRestoScreen(
 
                     Spacer(Modifier.height(14.dp))
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        RestoStatusChip(
-                            text = "● Buka",
-                            background = RestoGreen,
-                            foreground = RestoGreenText
-                        )
-
-                        RestoStatusChip(
-                            text = "✓ Info restoran",
-                            background = RestoWhite,
-                            foreground = RestoText
-                        )
-
-                        RestoStatusChip(
-                            text = "★ Favorit foodies",
-                            background = RestoSoftRed,
-                            foreground = RestoRed
-                        )
+                    // Dulu isinya tiga chip statis ("● Buka", "✓ Info restoran",
+                    // "★ Favorit foodies") yang sama untuk SEMUA resto. Sekarang
+                    // diambil dari kolom `restaurants.tags` — jadi tiap resto
+                    // menampilkan ciri khasnya sendiri (Halal, jam buka, jenis
+                    // kuliner, suasana). Warnanya pakai ChipTag yang sama dengan
+                    // Beranda & Jelajah supaya tag yang sama tidak beda warna.
+                    if (resto.tags.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            resto.tags.forEach { tag -> ChipTag(tag = tag) }
+                        }
                     }
 
                     Spacer(Modifier.height(17.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    // Tombol "Arahkan Rute" dihapus: aksinya identik dengan
+                    // "Buka Rute" di header (dua-duanya membuka halaman rute),
+                    // jadi cuma bikin bingung. "Hubungi Resto" sekarang mengisi
+                    // lebar penuh.
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(45.dp)
+                            .border(
+                                1.dp,
+                                RestoBorder,
+                                RoundedCornerShape(13.dp)
+                            )
+                            .clickable {
+                                val nomor = resto.phone.orEmpty()
+                                    .filter { it.isDigit() || it == '+' }
+                                if (nomor.isBlank()) {
+                                    Toast.makeText(
+                                        konteks,
+                                        "Nomor telepon resto ini belum tersedia",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    // ACTION_DIAL membuka aplikasi telepon dengan
+                                    // nomor SUDAH terisi; panggilannya tetap
+                                    // ditekan user sendiri. Karena aplikasi tidak
+                                    // menelepon langsung, izin CALL_PHONE tidak
+                                    // diperlukan dan Play Store tidak protes.
+                                    val niat = Intent(
+                                        Intent.ACTION_DIAL,
+                                        Uri.parse("tel:$nomor")
+                                    )
+                                    try {
+                                        konteks.startActivity(niat)
+                                    } catch (e: ActivityNotFoundException) {
+                                        Toast.makeText(
+                                            konteks,
+                                            "Tidak ada aplikasi telepon di perangkat ini",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            },
+                        color = RestoWhite,
+                        shape = RoundedCornerShape(13.dp)
                     ) {
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(45.dp)
-                                .clickable { onBukaRute(restoId) },
-                            color = RestoRed,
-                            shape = RoundedCornerShape(13.dp)
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "⌖",
-                                    color = RestoWhite,
-                                    fontSize = 17.sp
-                                )
+                            Text(
+                                text = "☎",
+                                color = RestoRed,
+                                fontSize = 15.sp
+                            )
 
-                                Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(6.dp))
 
-                                Text(
-                                    text = "Arahkan Rute",
-                                    color = RestoWhite,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(45.dp)
-                                .border(
-                                    1.dp,
-                                    RestoBorder,
-                                    RoundedCornerShape(13.dp)
-                                )
-                                .clickable { onNavigate("contact") },
-                            color = RestoWhite,
-                            shape = RoundedCornerShape(13.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "☎",
-                                    color = RestoRed,
-                                    fontSize = 15.sp
-                                )
-
-                                Spacer(Modifier.width(6.dp))
-
-                                Text(
-                                    text = "Hubungi Resto",
-                                    color = RestoText,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                            Text(
+                                text = "Hubungi Resto",
+                                color = RestoText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
 
@@ -779,7 +739,8 @@ fun DetailRestoScreen(
                                     RestoInfoLine(
                                         icon = "⌖",
                                         title = resto.name,
-                                        subtitle = resto.location
+                                        subtitle = resto.location,
+                                        iconSize = IkonLokasiSize
                                     )
 
                                     Spacer(Modifier.height(15.dp))
@@ -787,7 +748,8 @@ fun DetailRestoScreen(
                                     RestoInfoLine(
                                         icon = "◷",
                                         title = "Jam operasional",
-                                        subtitle = resto.openingHours
+                                        subtitle = resto.openingHours,
+                                        iconSize = IkonJamSize
                                     )
 
                                     Spacer(Modifier.height(15.dp))
@@ -841,7 +803,14 @@ private fun RestoHeaderAction(
 private fun RestoInfoLine(
     icon: String,
     title: String,
-    subtitle: String
+    subtitle: String,
+    // Ukuran glyph ikon. 15.sp pas untuk glyph yang menggambar penuh
+    // di em-box ("Rp", "★"), tapi TIDAK untuk "⌖" dan "◷": dua glyph itu
+    // dilayani font fallback simbol (Noto Sans Symbols) yang ink-nya cuma
+    // ~0.5-0.7 em, jadi di 15.sp kelihatan kecil di sebelah "Rp".
+    // Terukur di layar 440 dpi: ⌖ = 22 px, ◷ = 16 px, sedangkan "Rp" = 31 px.
+    // Call site "⌖" & "◷" menaikkan nilainya supaya tinggi ink-nya ~31 px juga.
+    iconSize: TextUnit = 15.sp
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically
@@ -855,7 +824,10 @@ private fun RestoInfoLine(
                 Text(
                     text = icon,
                     color = RestoRed,
-                    fontSize = 15.sp,
+                    fontSize = iconSize,
+                    // Line height dikunci ke ukuran font supaya glyph besar
+                    // tidak bikin kotak teks lebih tinggi dari Surface 36.dp.
+                    lineHeight = iconSize,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -912,6 +884,81 @@ private fun RestoStatusChip(
     }
 }
 
+/**
+ * Satu baris "Menu Populer": foto kecil + nama menu + perkiraan harga.
+ *
+ * Nomor kecil di pojok foto bukan hiasan: nomor 1 dan 2 menandai foto yang
+ * juga tampil sebagai dua tile kecil di bento foto halaman Peta.
+ */
+@Composable
+private fun BarisMenu(
+    item: ItemMenuPopuler,
+    namaResto: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(RestoSoftRed.copy(alpha = 0.35f))
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(RestoSoftRed)
+        ) {
+            AsyncImage(
+                model = item.foto,
+                contentDescription = "${item.nama} di $namaResto",
+                contentScale = ContentScale.Crop,
+                placeholder = painterResource(id = R.drawable.logo_yumi_transparant),
+                error = painterResource(id = R.drawable.logo_yumi_transparant),
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(3.dp),
+                color = Color(0xCC3D2923),
+                shape = RoundedCornerShape(5.dp)
+            ) {
+                Text(
+                    text = "${item.nomor}",
+                    color = RestoWhite,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.width(10.dp))
+
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = item.nama,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = RestoText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(Modifier.height(2.dp))
+
+            Text(
+                text = item.harga,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = RestoRed
+            )
+        }
+    }
+}
+
 @Composable
 private fun RestoMenuCard(
     resto: RestoDetailData
@@ -929,24 +976,62 @@ private fun RestoMenuCard(
         Column(
             modifier = Modifier.padding(14.dp)
         ) {
+            // --------------------------------------------------- menu populer
+            // Sumbernya kolom `menu_foto` (array URL foto di Supabase Storage).
+            // Urutan dipakai apa adanya: foto ke-1 dan ke-2 juga tampil sebagai
+            // dua tile kecil di bento foto halaman Peta.
+            val daftarMenu = resto.daftarMenuPopuler
+
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 104.dp, height = 112.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                ) {
-                    Image(
-                        painter = painterResource(resto.image),
-                        contentDescription = resto.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                Text(
+                    text = "Menu populer",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = RestoText
+                )
+
+                Spacer(Modifier.weight(1f))
+
+                Text(
+                    text = "${daftarMenu.size} menu",
+                    fontSize = 10.sp,
+                    color = RestoMuted
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // List ke bawah: satu card per menu. Nama menu diambil dari nama
+            // file fotonya, harganya perkiraan (lihat FotoResto.hargaPerkiraan).
+            if (daftarMenu.isEmpty()) {
+                Text(
+                    text = "Foto menu resto ini belum tersedia.",
+                    fontSize = 11.sp,
+                    color = RestoMuted
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    daftarMenu.forEach { item ->
+                        BarisMenu(item = item, namaResto = resto.name)
+                    }
                 }
 
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.height(6.dp))
 
+                Text(
+                    text = "*Harga perkiraan, bukan daftar harga resmi resto.",
+                    fontSize = 9.sp,
+                    color = RestoMuted
+                )
+            }
+
+            Spacer(Modifier.height(13.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Column(
                     modifier = Modifier.weight(1f)
                 ) {
@@ -1002,14 +1087,6 @@ private fun RestoMenuCard(
                     }
                 }
             }
-
-            Spacer(Modifier.height(11.dp))
-
-            Text(
-                text = "Menu rinci belum tersedia di database YUMI.",
-                fontSize = 10.sp,
-                color = RestoMuted
-            )
         }
     }
 }
@@ -1020,8 +1097,7 @@ private fun RestoMenuCard(
 fun DetailRestoScreenPreview() {
     DetailRestoScreen(
         restoId = 1,
-        onBack = {},
-        onNavigate = {}
+        onBack = {}
     )
 }
 
