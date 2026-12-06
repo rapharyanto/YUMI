@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Coffee
@@ -76,7 +77,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.umn.yumi.data.model.*
 import org.umn.yumi.data.repository.Tersimpan
+import org.umn.yumi.ui.components.TopNavBar
 import org.umn.yumi.ui.screens.homepage.LocalRestoImages
+import org.umn.yumi.ui.theme.YumiCream
 import org.umn.yumi.ui.viewmodel.ProfileViewModel
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -107,6 +110,8 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
     fotoProfil: String? = "foto_profil",
     onBukaResto: (Int) -> Unit = {},
+    /** Dipanggil setelah user menekan "Keluar Akun" dan mengonfirmasi. */
+    onLogout: () -> Unit = {},
     viewModel: ProfileViewModel = viewModel(),
 ) {
 
@@ -145,6 +150,9 @@ fun ProfileScreen(
     val memuatRiwayat = viewModel.memuatRiwayat
 
     var tampilGantiNama by remember { mutableStateOf(false) }
+    // Dialog konfirmasi keluar akun. Sengaja pakai konfirmasi: tombolnya ada
+    // di paling bawah daftar, gampang kepencet tanpa sengaja saat scroll.
+    var tampilKonfirmasiKeluar by remember { mutableStateOf(false) }
 
     // Pemilih foto dari galeri. Hasilnya diperkecil ke 256 px lalu disimpan
     // sebagai base64 di kolom avatar_base64 tabel profiles.
@@ -165,10 +173,14 @@ fun ProfileScreen(
             containerColor = PfBg,
             contentWindowInsets = WindowInsets(0),
             topBar = {
-                TopBar(fotoProfil, adaNotifBaru) {
-                    tampilNotif = true
-                    adaNotifBaru = false
-                }
+                // Header yang sama dengan Beranda + tombol notifikasi.
+                TopBar(
+                    adaNotifBaru = adaNotifBaru,
+                    onNotif = {
+                        tampilNotif = true
+                        adaNotifBaru = false
+                    },
+                )
             }
         ) { padding ->
 
@@ -264,6 +276,11 @@ fun ProfileScreen(
                     }
                 }
 
+                // Tombol keluar ditaruh paling bawah, setelah seluruh isi profil.
+                // Bukan di header: aksi ini destruktif, jadi lebih baik tidak
+                // berdekatan dengan tombol yang sering dipakai.
+                item { TombolKeluarAkun(onClick = { tampilKonfirmasiKeluar = true }) }
+
                 item { Spacer(Modifier.height(16.dp)) }
             }
         }
@@ -284,6 +301,16 @@ fun ProfileScreen(
         if (tampilPencapaian) SheetPencapaian(viewModel.daftarPencapaian, onTutup = { tampilPencapaian = false })
         if (tampilNotif) SheetNotifikasi(viewModel.daftarNotif, onTutup = { tampilNotif = false })
         if (tampilSetelan) SheetSetelan(viewModel, onTutup = { tampilSetelan = false })
+
+        if (tampilKonfirmasiKeluar) {
+            DialogKonfirmasiKeluar(
+                onTutup = { tampilKonfirmasiKeluar = false },
+                onKeluar = {
+                    tampilKonfirmasiKeluar = false
+                    onLogout()
+                }
+            )
+        }
     }
 }
 
@@ -314,26 +341,40 @@ fun FotoAtauGradasi(
 }
 
 
+/**
+ * Header halaman Profil: memakai [TopNavBar] yang sama dengan Beranda,
+ * Jelajah, dan Peta (logo YUMI + kecamatan user + foto profil), dengan
+ * tambahan tombol notifikasi di sisi kanan.
+ */
 @Composable
-fun TopBar(fotoProfil: String?, adaNotifBaru: Boolean, onNotif: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(PfBg).statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Outlined.LocationOn, null, tint = PfMerah, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text("Jakarta Selatan", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = PfInk)
-        Icon(Icons.Filled.KeyboardArrowDown, null, tint = PfInk, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.clip(CircleShape).clickable(onClick = onNotif).padding(6.dp)) {
-            Icon(Icons.Outlined.Notifications, "Notifikasi", tint = PfInk, modifier = Modifier.size(22.dp))
-            if (adaNotifBaru) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(PfOranyeMerah).align(Alignment.TopEnd))
+fun TopBar(adaNotifBaru: Boolean, onNotif: () -> Unit) {
+    TopNavBar(
+        onProfilClick = {},
+        aksiKanan = {
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onNotif)
+                    .padding(6.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.Notifications,
+                    "Notifikasi",
+                    tint = YumiCream,
+                    modifier = Modifier.size(22.dp)
+                )
+                if (adaNotifBaru) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(PfOranyeMerah)
+                            .align(Alignment.TopEnd)
+                    )
+                }
             }
-        }
-        Spacer(Modifier.width(12.dp))
-        FotoAtauGradasi(fotoProfil, Modifier.size(30.dp).clip(CircleShape))
-    }
+        },
+    )
 }
 
 @Composable
@@ -793,6 +834,81 @@ fun KartuKosongRiwayat() {
             )
         }
     }
+}
+
+/**
+ * Tombol "Keluar Akun" di dasar halaman Profil.
+ *
+ * Gayanya sengaja beda dari kartu lain: latar putih + garis tepi merah tipis +
+ * teks merah, supaya terbaca sebagai aksi keluar dan bukan menu biasa. Bukan
+ * tombol merah penuh, karena keluar akun tidak boleh terlihat seperti ajakan.
+ */
+@Composable
+fun TombolKeluarAkun(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(PfCard)
+            .border(
+                BorderStroke(1.dp, PfMerah.copy(alpha = 0.35f)),
+                RoundedCornerShape(16.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.AutoMirrored.Filled.Logout,
+            null,
+            tint = PfMerah,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Keluar Akun",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = PfMerah
+        )
+    }
+}
+
+/** Konfirmasi sebelum benar-benar keluar — mencegah tap tak sengaja. */
+@Composable
+fun DialogKonfirmasiKeluar(onTutup: () -> Unit, onKeluar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onTutup,
+        title = {
+            Text(
+                "Keluar dari akun?",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = PfInk
+            )
+        },
+        text = {
+            Text(
+                "Kamu akan kembali ke halaman awal dan harus masuk lagi untuk " +
+                    "melihat resto tersimpan serta riwayat kunjunganmu. " +
+                    "Datamu tidak dihapus.",
+                fontSize = 12.sp,
+                color = PfMuted,
+                lineHeight = 18.sp
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onKeluar) {
+                Text("Keluar", color = PfMerah, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onTutup) {
+                Text("Batal", color = PfMuted)
+            }
+        }
+    )
 }
 
 /** Dialog ganti username. */

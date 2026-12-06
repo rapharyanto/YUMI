@@ -25,6 +25,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import org.umn.yumi.data.repository.AuthRepository
 import org.umn.yumi.data.repository.Bagikan
 import org.umn.yumi.data.repository.SesiUser
 import org.umn.yumi.data.repository.SinkronProfil
@@ -102,6 +103,8 @@ fun AppNavigation(
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
+    // Dipakai tombol "Keluar Akun" di halaman Profil.
+    val authRepository = remember { AuthRepository() }
 
     // Dibuka lewat tautan share -> langsung ke halaman detail resto.
     LaunchedEffect(tautanMasuk) {
@@ -154,6 +157,9 @@ fun AppNavigation(
 
     NavHost(
         navController = navController,
+        // Mulai dari halaman paling awal (Opening), bukan langsung ke peta.
+        // Dulu di sini "map" // TEMP untuk ngebut nguji FASE 1/2 navigasi,
+        // akibatnya user nggak pernah lewat layar pembuka & login.
         startDestination = "opening"
     ) {
         // 1. Halaman Opening
@@ -241,6 +247,9 @@ fun AppNavigation(
                             onShareClick = bagikanResto,
                             onBookmarkClick = simpanResto,
                             onProfilClick = bukaProfil,
+                            // Banner Voice AI -> halaman Voice AI (SpeechRecognizer
+                            // + Gemini + TTS), bukan halaman lain.
+                            onVoiceClick = { pindahKe("voice") },
                         )
                     }
                 }
@@ -265,28 +274,41 @@ fun AppNavigation(
                 ProfileScreen(
                     modifier = Modifier.padding(padding),
                     onBukaResto = bukaDetail,
+                    onLogout = {
+                        // 1) Hapus sesi Firebase di perangkat ini.
+                        authRepository.signOut()
+                        // 2) Baca ulang identitas -> otomatis jatuh ke mode tamu.
+                        SesiUser.segarkan(context)
+                        // 3) Buang bookmark lama dari memori & SharedPreferences
+                        //    supaya akun berikutnya tidak mewarisi daftar ini.
+                        Tersimpan.kosongkan()
+                        // 4) Kembali ke halaman paling awal, dan habiskan seluruh
+                        //    backstack supaya tombol Back tidak bisa masuk lagi ke
+                        //    halaman milik sesi lama. popUpTo memakai id graph
+                        //    (bukan angka 0) supaya pasti kena — kalau id-nya
+                        //    tidak ketemu, Navigation mengabaikan popUpTo dan
+                        //    halaman lama tetap bisa di-Back.
+                        navController.navigate("opening") {
+                            popUpTo(navController.graph.id) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
         }
 
-        // 8. Peta kuliner (OSM + rute dari lokasi user)
+        // 8. Peta kuliner — fase DEFAULT (semua resto dari database + chip filter)
         composable("map") {
             LayarDenganBottomNav(
                 menuAktif = "peta",
                 onPilihRoute = pindahKe,
             ) { padding ->
-                val mapViewModel: org.umn.yumi.ui.viewmodel.NearbyViewModel = viewModel()
-                var terpilih by remember { mutableStateOf<org.umn.yumi.data.model.Restaurant?>(null) }
-                val daftar = when (val s = mapViewModel.uiState) {
-                    is org.umn.yumi.ui.viewmodel.NearbyUiState.Success -> s.restos
-                    is org.umn.yumi.ui.viewmodel.NearbyUiState.Error -> s.fallback
-                    else -> emptyList()
-                }
                 Box(modifier = Modifier.padding(padding)) {
-                    org.umn.yumi.ui.screens.RestoMapScreen(
-                        restos = daftar,
-                        selected = terpilih,
-                        onSelect = { terpilih = it },
+                    org.umn.yumi.ui.screens.PetaPage(
+                        onProfilClick = bukaProfil,
+                        onBukaResto = bukaDetail,
+                        // Tombol "Rute" di sheet detail -> FASE 1 (Map Direction)
+                        onBukaRute = { id -> navController.navigate("rute/$id") },
                     )
                 }
             }
@@ -336,9 +358,8 @@ fun AppNavigation(
             DetailRestoScreen(
                 restoId = restoId,
                 onBack = { navController.popBackStack() },
-                onNavigate = { tujuan -> if (tujuan == "map") pindahKe("map") },
-                // "Buka Rute" / "Arahkan Rute" -> halaman rute untuk resto INI,
-                // membawa restoId supaya rute mengarah ke resto yang dipilih.
+                // "Buka Rute" -> halaman rute untuk resto INI, membawa restoId
+                // supaya rute mengarah ke resto yang dipilih.
                 onBukaRute = { id -> navController.navigate("rute/$id") },
                 onBagikan = { nama -> Bagikan.kirim(context, nama, restoId) },
                 tersimpan = Tersimpan.berisi(restoId),

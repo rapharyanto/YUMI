@@ -58,35 +58,41 @@ class NearbyViewModel : ViewModel() {
         refresh()
     }
 
-    /** Muat awal / tombol coba lagi: tampilkan loading, lalu acak hasilnya. */
+    /**
+     * Muat awal / tombol coba lagi.
+     *
+     * Daftar TIDAK diacak: tab Nearby selalu tampil urut jarak, jadi urutan
+     * acak hanya akan langsung ditimpa pengurutan di [daftarTampil].
+     */
     fun refresh() {
         uiState = NearbyUiState.Loading
         viewModelScope.launch {
             uiState = try {
-                NearbyUiState.Success(repository.getRestaurants().shuffled())
+                NearbyUiState.Success(repository.getRestaurants())
             } catch (e: Exception) {
                 NearbyUiState.Error(
                     message = e.message ?: e.javaClass.simpleName,
-                    fallback = repository.getFallbackRestaurants().shuffled(),
+                    fallback = repository.getFallbackRestaurants(),
                 )
             }
         }
     }
 
     /**
-     * Pull-to-refresh: ambil ulang lalu acak, tanpa mengosongkan layar.
-     * Hasilnya berbeda setiap kali user menarik layar ke bawah.
+     * Pull-to-refresh: ambil ulang katalog lalu urutkan lagi menurut jarak.
+     * Tanpa ini, resto baru yang masuk database tidak pernah muncul sampai
+     * aplikasi dibuka ulang.
      */
     fun segarkan() {
         if (menyegarkan) return
         menyegarkan = true
         viewModelScope.launch {
             try {
-                uiState = NearbyUiState.Success(repository.getRestaurants().shuffled())
+                uiState = NearbyUiState.Success(repository.getRestaurants())
             } catch (e: Exception) {
                 uiState = NearbyUiState.Error(
                     message = e.message ?: e.javaClass.simpleName,
-                    fallback = repository.getFallbackRestaurants().shuffled(),
+                    fallback = repository.getFallbackRestaurants(),
                 )
             } finally {
                 menyegarkan = false
@@ -94,15 +100,33 @@ class NearbyViewModel : ViewModel() {
         }
     }
 
-    /** Daftar dasar: sudah teracak sejak diambil. */
+    /** Daftar dasar apa adanya dari database (atau data cadangan offline). */
     private fun dasar(): List<Restaurant> = when (val s = uiState) {
         is NearbyUiState.Success -> s.restos
         is NearbyUiState.Error -> s.fallback
         else -> emptyList()
     }
 
-    /** Daftar yang ditampilkan layar: teracak lalu difilter chip. */
-    fun daftarTampil(): List<Restaurant> = filter.saring(dasar())
+    /**
+     * Daftar yang ditampilkan layar: difilter chip, lalu diurutkan dari yang
+     * PALING DEKAT ke paling jauh menurut posisi user sekarang.
+     *
+     * Pengurutan dilakukan di sini (bukan di layar) karena butuh `userLat`/
+     * `userLng` yang keduanya state ViewModel — begitu GPS memberi posisi
+     * baru, Compose otomatis menghitung ulang urutannya.
+     *
+     * Resto tanpa koordinat ditaruh paling belakang, bukan dibuang: semua
+     * resto di database tetap harus tampil.
+     */
+    fun daftarTampil(): List<Restaurant> =
+        filter.saring(dasar()).sortedBy { jarakKe(it) }
+
+    /** Jarak user -> resto dalam km. Tanpa koordinat = paling jauh. */
+    private fun jarakKe(r: Restaurant): Double {
+        val lat = r.lat ?: return Double.MAX_VALUE
+        val lng = r.lng ?: return Double.MAX_VALUE
+        return haversineKm(userLat, userLng, lat, lng)
+    }
 
     /** Dipanggil layar setelah GPS berhasil dibaca. */
     fun updateUserLocation(lat: Double, lng: Double) {
@@ -110,12 +134,4 @@ class NearbyViewModel : ViewModel() {
         userLng = lng
         dariGps = true
     }
-
-    /** Urutan jarak terdekat, dipakai kalau nanti butuh tampilan terurut. */
-    fun sortedByDistance(): List<Restaurant> =
-        daftarTampil().sortedBy { r ->
-            val lat = r.lat ?: return@sortedBy Double.MAX_VALUE
-            val lng = r.lng ?: return@sortedBy Double.MAX_VALUE
-            haversineKm(userLat, userLng, lat, lng)
-        }
 }

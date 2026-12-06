@@ -1,5 +1,9 @@
 package org.umn.yumi.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.foundation.background
@@ -43,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +58,7 @@ import org.umn.yumi.R
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.umn.yumi.data.model.RestoDetailData
 import org.umn.yumi.data.model.Ulasan
+import org.umn.yumi.ui.components.ChipTag
 import org.umn.yumi.ui.viewmodel.DetailViewModel
 
 private val RestoRed = Color(0xFFA51C1C)
@@ -72,7 +78,6 @@ private val RestoSoftRed = Color(0xFFF8E8E1)
 fun DetailRestoScreen(
     restoId: Int,
     onBack: () -> Unit = {},
-    onNavigate: (String) -> Unit = {},
     onBukaRute: (Int) -> Unit = {},
     onBagikan: (String) -> Unit = {},
     tersimpan: Boolean = false,
@@ -89,6 +94,8 @@ fun DetailRestoScreen(
     }
 
     val resto = viewModel.resto
+    // Dipakai tombol "Hubungi Resto" untuk membuka aplikasi telepon.
+    val konteks = LocalContext.current
 
     // Selama data dari Supabase belum turun, tampilkan indikator — bukan
     // resto contoh seperti versi lama.
@@ -427,100 +434,90 @@ fun DetailRestoScreen(
 
                     Spacer(Modifier.height(14.dp))
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        RestoStatusChip(
-                            text = "● Buka",
-                            background = RestoGreen,
-                            foreground = RestoGreenText
-                        )
-
-                        RestoStatusChip(
-                            text = "✓ Info restoran",
-                            background = RestoWhite,
-                            foreground = RestoText
-                        )
-
-                        RestoStatusChip(
-                            text = "★ Favorit foodies",
-                            background = RestoSoftRed,
-                            foreground = RestoRed
-                        )
+                    // Dulu isinya tiga chip statis ("● Buka", "✓ Info restoran",
+                    // "★ Favorit foodies") yang sama untuk SEMUA resto. Sekarang
+                    // diambil dari kolom `restaurants.tags` — jadi tiap resto
+                    // menampilkan ciri khasnya sendiri (Halal, jam buka, jenis
+                    // kuliner, suasana). Warnanya pakai ChipTag yang sama dengan
+                    // Beranda & Jelajah supaya tag yang sama tidak beda warna.
+                    if (resto.tags.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            resto.tags.forEach { tag -> ChipTag(tag = tag) }
+                        }
                     }
 
                     Spacer(Modifier.height(17.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    // Tombol "Arahkan Rute" dihapus: aksinya identik dengan
+                    // "Buka Rute" di header (dua-duanya membuka halaman rute),
+                    // jadi cuma bikin bingung. "Hubungi Resto" sekarang mengisi
+                    // lebar penuh.
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(45.dp)
+                            .border(
+                                1.dp,
+                                RestoBorder,
+                                RoundedCornerShape(13.dp)
+                            )
+                            .clickable {
+                                val nomor = resto.phone.orEmpty()
+                                    .filter { it.isDigit() || it == '+' }
+                                if (nomor.isBlank()) {
+                                    Toast.makeText(
+                                        konteks,
+                                        "Nomor telepon resto ini belum tersedia",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    // ACTION_DIAL membuka aplikasi telepon dengan
+                                    // nomor SUDAH terisi; panggilannya tetap
+                                    // ditekan user sendiri. Karena aplikasi tidak
+                                    // menelepon langsung, izin CALL_PHONE tidak
+                                    // diperlukan dan Play Store tidak protes.
+                                    val niat = Intent(
+                                        Intent.ACTION_DIAL,
+                                        Uri.parse("tel:$nomor")
+                                    )
+                                    try {
+                                        konteks.startActivity(niat)
+                                    } catch (e: ActivityNotFoundException) {
+                                        Toast.makeText(
+                                            konteks,
+                                            "Tidak ada aplikasi telepon di perangkat ini",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            },
+                        color = RestoWhite,
+                        shape = RoundedCornerShape(13.dp)
                     ) {
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(45.dp)
-                                .clickable { onBukaRute(restoId) },
-                            color = RestoRed,
-                            shape = RoundedCornerShape(13.dp)
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "⌖",
-                                    color = RestoWhite,
-                                    fontSize = 17.sp
-                                )
+                            Text(
+                                text = "☎",
+                                color = RestoRed,
+                                fontSize = 15.sp
+                            )
 
-                                Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(6.dp))
 
-                                Text(
-                                    text = "Arahkan Rute",
-                                    color = RestoWhite,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(45.dp)
-                                .border(
-                                    1.dp,
-                                    RestoBorder,
-                                    RoundedCornerShape(13.dp)
-                                )
-                                .clickable { onNavigate("contact") },
-                            color = RestoWhite,
-                            shape = RoundedCornerShape(13.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "☎",
-                                    color = RestoRed,
-                                    fontSize = 15.sp
-                                )
-
-                                Spacer(Modifier.width(6.dp))
-
-                                Text(
-                                    text = "Hubungi Resto",
-                                    color = RestoText,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                            Text(
+                                text = "Hubungi Resto",
+                                color = RestoText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
 
@@ -1020,8 +1017,7 @@ private fun RestoMenuCard(
 fun DetailRestoScreenPreview() {
     DetailRestoScreen(
         restoId = 1,
-        onBack = {},
-        onNavigate = {}
+        onBack = {}
     )
 }
 

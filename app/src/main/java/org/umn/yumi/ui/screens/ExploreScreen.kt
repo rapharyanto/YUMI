@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,10 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.umn.yumi.R
+import org.umn.yumi.ui.components.ChipTag
+import org.umn.yumi.ui.components.TopNavBar
 import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.ui.components.BottomNavigationBar
 import org.umn.yumi.ui.screens.homepage.LocalRestoImages
-import org.umn.yumi.ui.theme.YumiCardCream
 import org.umn.yumi.ui.theme.YumiCream
 import org.umn.yumi.ui.theme.YumiMutedText
 import org.umn.yumi.ui.theme.YumiRatingYellow
@@ -100,7 +103,8 @@ fun ExploreScreen(
                 .background(YumiCream)
                 .imePadding()
         ) {
-            ExploreTopBar(onProfilClick = onProfilClick)
+            // Header yang sama dengan Beranda (logo, kecamatan user, foto profil).
+            TopNavBar(onProfilClick = onProfilClick)
 
             Column(
                 modifier = Modifier.padding(
@@ -120,7 +124,7 @@ fun ExploreScreen(
                 Spacer(Modifier.height(3.dp))
 
                 Text(
-                    text = "Cari dari ${viewModel.daftar.size} resto di Gading Serpong.",
+                    text = "Cari restorant yang kamu lagi BM!",
                     color = YumiMutedText,
                     fontSize = 11.sp
                 )
@@ -206,60 +210,6 @@ fun ExploreScreen(
     }
 }
 
-/** Header merah: logo YUMI, lokasi Gading Serpong, dan foto profil user. */
-@Composable
-private fun ExploreTopBar(onProfilClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                YumiRed,
-                RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
-            )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Image(
-            painter = painterResource(id = R.drawable.logo_yumi_transparant),
-            contentDescription = "LOGO YUMI",
-            modifier = Modifier.size(54.dp)
-        )
-
-        Spacer(Modifier.width(4.dp))
-
-        Surface(
-            shape = RoundedCornerShape(100.dp),
-            color = YumiCream,
-            modifier = Modifier.height(34.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_location),
-                    contentDescription = "Location Icon",
-                    colorFilter = ColorFilter.tint(YumiRed),
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = "Gading Serpong",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = YumiTextDark,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        AvatarPengguna(ukuran = 36.dp, onClick = onProfilClick)
-    }
-}
-
 /** Kotak pencarian. Tanpa tombol garis tiga; ada tombol hapus saat terisi. */
 @Composable
 private fun KotakPencarian(
@@ -323,11 +273,14 @@ private fun KotakPencarian(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun KartuRestoJelajah(r: Restaurant, onClick: () -> Unit) {
     Card(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = YumiCardCream),
+        // Putih, bukan krem: latar Jelajah beige (YumiCream), jadi kartu krem
+        // nyaris menyatu dan batas kartunya hilang.
+        colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -409,29 +362,25 @@ private fun KartuRestoJelajah(r: Restaurant, onClick: () -> Unit) {
 
                 Spacer(Modifier.height(6.dp))
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = r.priceText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = YumiRed
-                    )
+                Text(
+                    text = r.priceText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = YumiRed
+                )
 
-                    Spacer(Modifier.weight(1f))
-
-                    if (r.isHalal) {
-                        Surface(
-                            color = Color(0xFFE2F1DF),
-                            shape = RoundedCornerShape(100.dp)
-                        ) {
-                            Text(
-                                text = "Halal",
-                                fontSize = 9.sp,
-                                color = Color(0xFF34734B),
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
+                // Tag dari kolom `restaurants.tags`, diletakkan di BAWAH harga.
+                // Chip-nya komponen yang sama dengan Beranda (ChipTag), hanya
+                // versi ringkas karena kartu di sini lebih kecil. FlowRow dipakai
+                // supaya tag yang panjang turun ke baris berikutnya, bukan
+                // terpotong di tepi kanan.
+                if (r.tags.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        r.tags.forEach { tag -> ChipTag(tag = tag, ringkas = true) }
                     }
                 }
             }

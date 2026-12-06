@@ -57,6 +57,7 @@ import org.umn.yumi.data.repository.Tersimpan
 import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.data.model.jarakDari
 import org.umn.yumi.ui.icons.BookmarkTerisi
+import org.umn.yumi.ui.components.ChipTag
 import org.umn.yumi.ui.screens.homepage.LocalRestoImages
 import org.umn.yumi.ui.viewmodel.NearbyUiState
 import org.umn.yumi.ui.viewmodel.NearbyViewModel
@@ -394,8 +395,17 @@ fun HomeNearby(
                             onRetry = viewModel::refresh,
                         )
                     }
-                    items(state.fallback) { resto ->
-                        RestoCardBox(resto, viewModel.userLat, viewModel.userLng)
+                    // Tetap pakai daftarTampil(): data cadangan pun harus
+                    // terfilter chip DAN terurut jarak, sama seperti data online.
+                    items(daftarResto, key = { it.id }) { resto ->
+                        RestoCardBox(
+                            resto = resto,
+                            userLat = userLat,
+                            userLng = userLng,
+                            onCardClick = { onRestoClick(resto.id) },
+                            onShareClick = { onShareClick(resto.id, resto.name) },
+                            onBookmarkClick = { onBookmarkClick(resto.id) },
+                        )
                     }
                 }
 
@@ -530,7 +540,9 @@ fun NearbyRestaurantCardItem(
 ) {
     Card(
         shape = RoundedCornerShape(25.dp),
-        colors = CardDefaults.cardColors(containerColor = YumiCardCream),
+        // Putih, bukan krem: background Beranda sudah beige (YumiCream), jadi
+        // kartu krem nyaris menyatu dan batas kartunya hilang.
+        colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -558,7 +570,7 @@ fun NearbyRestaurantCardItem(
                     .fillMaxWidth()
                     .padding(top = 100.dp)
                     .clip(RoundedCornerShape(topStart = 25.dp, topEnd = 25.dp))
-                    .background(YumiCardCream)
+                    .background(Color.White)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
@@ -679,26 +691,7 @@ fun NearbyRestaurantCardItem(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(tags) { tag ->
-                        val (bgColor, textColor) = when (tag) {
-                            "Halal" -> Pair(YumiGreenBG, YumiGreen)
-                            "Aesthetic", "Wi-Fi" -> Pair(YumiBlueBG, YumiBlue)
-                            else -> Pair(YumiOrangeBG, YumiOrangeSecondary)
-                        }
-
-                        Surface(
-                            color = bgColor,
-                            shape = RoundedCornerShape(100.dp)
-                        ) {
-                            Text(
-                                text = tag,
-                                fontSize = 12.sp,
-                                color = textColor,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+                    items(tags) { tag -> ChipTag(tag) }
                 }
             }
 
@@ -838,7 +831,7 @@ private fun ChipSaring(
 ) {
     Surface(
         shape = RoundedCornerShape(30.dp),
-        color = if (aktif) YumiRed else YumiCardCream,
+        color = if (aktif) YumiRed else Color.White,
         shadowElevation = 1.dp,
         border = BorderStroke(1.dp, if (aktif) YumiRed else Color(0xffede6d5)),
         modifier = Modifier

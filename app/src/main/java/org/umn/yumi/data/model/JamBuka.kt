@@ -58,6 +58,72 @@ object JamBuka {
         return false
     }
 
+    /**
+     * Teks status siap tampil untuk sheet detail resto, mis. "Buka · Tutup 22.00"
+     * atau "Tutup · Buka 08.00".
+     *
+     * Null kalau `opening_hours` tidak bisa dibaca, supaya UI memilih tidak
+     * menampilkan apa pun daripada menampilkan info salah.
+     */
+    fun teksStatus(openingHours: String?, sekarang: Calendar = Calendar.getInstance()): String? {
+        val buka = sedangBuka(openingHours, sekarang) ?: return null
+        val teks = openingHours!!.trim()
+        if (teks.contains("24/7")) return "Buka · 24 jam"
+
+        val hariIni = sekarang.get(Calendar.DAY_OF_WEEK)
+        val menitSekarang = sekarang.get(Calendar.HOUR_OF_DAY) * 60 + sekarang.get(Calendar.MINUTE)
+
+        // Semua aturan yang berlaku hari ini, dalam satuan menit.
+        val aturanHariIni = aturanHari(teks, hariIni)
+        if (aturanHariIni.isEmpty()) return if (buka) "Buka" else "Tutup"
+
+        if (buka) {
+            // Aturan yang sedang berjalan -> tampilkan jam tutupnya.
+            val aktif = aturanHariIni.firstOrNull { a ->
+                if (a.selesai >= a.mulai) menitSekarang in a.mulai until a.selesai
+                else menitSekarang >= a.mulai || menitSekarang < a.selesai
+            }
+            return if (aktif != null) "Buka · Tutup ${aktif.teksSelesai}" else "Buka"
+        }
+
+        // Sedang tutup -> jam buka berikutnya hari ini (kalau masih ada).
+        val berikutnya = aturanHariIni.filter { it.mulai > menitSekarang }.minByOrNull { it.mulai }
+        if (berikutnya != null) return "Tutup · Buka ${berikutnya.teksMulai}"
+
+        // Sudah lewat jam buka terakhir hari ini -> pakai jadwal besok.
+        val besok = (sekarang.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }
+        val aturanBesok = aturanHari(teks, besok.get(Calendar.DAY_OF_WEEK)).minByOrNull { it.mulai }
+        return if (aturanBesok != null) {
+            "Tutup · Buka ${aturanBesok.teksMulai} besok"
+        } else {
+            "Tutup"
+        }
+    }
+
+    /** Semua aturan jam buka yang berlaku pada [hari] tertentu. */
+    private fun aturanHari(teks: String, hari: Int): List<Aturan> =
+        POLA.findAll(teks).mapNotNull { m ->
+            val b = m.destructured
+            if (!hariCocok(b.component1(), hari)) return@mapNotNull null
+            Aturan(
+                mulai = b.component2().toInt() * 60 + b.component3().toInt(),
+                selesai = b.component4().toInt() * 60 + b.component5().toInt(),
+                teksMulai = jamTeks(b.component2(), b.component3()),
+                teksSelesai = jamTeks(b.component4(), b.component5()),
+            )
+        }.toList()
+
+    private data class Aturan(
+        val mulai: Int,
+        val selesai: Int,
+        val teksMulai: String,
+        val teksSelesai: String,
+    )
+
+    /** "8" + "00" -> "08.00" (gaya jam Indonesia, bukan 08:00). */
+    private fun jamTeks(jam: String, menit: String): String =
+        jam.toInt().toString().padStart(2, '0') + "." + menit
+
     private fun hariCocok(spec: String?, hariIni: Int): Boolean {
         if (spec.isNullOrBlank()) return true
         val bersih = spec.lowercase().replace("ph", "")
