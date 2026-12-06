@@ -4,7 +4,7 @@
 -- LANGKAH:
 -- 1. Dashboard -> Storage -> New bucket -> nama "restaurants", centang "Public bucket".
 -- 2. Upload file yang dipakai (ambil dari app/src/main/res/drawable/):
---      kopi_kenangan_food.jpg  -> Kopi Kenangan
+--      kopi_kenangan_food.jpg  -> Kopi Kenangan Ruko Bolsena & Kopi Kenangan SDC
 --      mekdi.png               -> McDonald's (Rotunda/Bolsena) dan McDonald's (SDC)
 --      bu_yudhi.png            -> Kedai Sambal Cobek Bu Yudhi
 --    File lain (kwetiau_aho, podjok_nusantara, warton, five_monkeys) belum punya
@@ -15,7 +15,8 @@
 update public.restaurants r
 set image_url = v.url
 from (values
-    ('Kopi Kenangan',                 'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/kopi_kenangan_food.jpg'),
+    ('Kopi Kenangan Ruko Bolsena',    'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/kopi_kenangan_food.jpg'),
+    ('Kopi Kenangan SDC',             'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/kopi_kenangan_food.jpg'),
     ('McDonald''s (Rotunda/Bolsena)', 'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/mekdi.png'),
     ('McDonald''s (SDC)',             'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/mekdi.png'),
     ('Kedai Sambal Cobek Bu Yudhi',   'https://iqahnddcwgivhwvmrxvv.supabase.co/storage/v1/object/public/restaurants/bu_yudhi.png')

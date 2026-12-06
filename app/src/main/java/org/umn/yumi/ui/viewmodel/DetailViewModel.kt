@@ -62,7 +62,12 @@ class DetailViewModel : ViewModel() {
                     muatUlasan(restoId)
                 }
             } catch (e: Exception) {
-                pesanGalat = e.message ?: e.javaClass.simpleName
+                val cadangan = repository.getFallbackRestaurants().firstOrNull { it.id == restoId }
+                if (cadangan != null) {
+                    resto = cadangan.keDetail(userLat, userLng)
+                } else {
+                    pesanGalat = e.message ?: e.javaClass.simpleName
+                }
             } finally {
                 memuat = false
             }

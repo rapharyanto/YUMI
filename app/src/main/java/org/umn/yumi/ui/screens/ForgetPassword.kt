@@ -30,7 +30,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.umn.yumi.ui.viewmodel.ForgotPasswordViewModel
 import org.umn.yumi.ui.theme.YumiTheme
 
-private val BgSurface = Color(0xFFFDF8FF)
+private val BgSurface = Color(0xFFFFFFFF)
 private val PrimaryOrange = Color(0xFFFF6B4A)
 private val PrimaryDeep = Color(0xFFAE3115)
 private val TextDark = Color(0xFF1C1A28)
@@ -52,7 +52,7 @@ fun ForgotPasswordScreen(
     var isLoading by viewModel::isLoading
     var errorMessage by viewModel::errorMessage
     var isSuccess by viewModel::isSuccess
-    val bgSurface = if (isDark) Color(0xFF121212) else Color(0xFFFDF8FF)
+    val bgSurface = if (isDark) Color(0xFF121212) else Color(0xFFFFFFFF)
     val textDark = if (isDark) Color(0xFFE6E1E5) else Color(0xFF1C1A28)
     val textVariant = if (isDark) Color(0xFFCAC4D0) else Color(0xFF59413C)
     val inputBg = if (isDark) Color(0xFF2B2930) else Color(0xFFF7F1FF)

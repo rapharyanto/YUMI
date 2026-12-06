@@ -25,6 +25,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.data.repository.Bagikan
 import org.umn.yumi.data.repository.SesiUser
 import org.umn.yumi.data.repository.SinkronProfil
@@ -139,7 +140,7 @@ fun AppNavigation(
 
     // Aksi yang sama dipakai kartu di For You maupun Nearby.
     val bukaDetail: (Int) -> Unit = { id -> navController.navigate("detail/$id") }
-    val bagikanResto: (Int, String) -> Unit = { id, nama -> Bagikan.kirim(context, nama, id) }
+    val bagikanResto: (Restaurant) -> Unit = { resto -> Bagikan.kirim(context, resto) }
     // Bookmark: simpan/hapus lalu beri notifikasi singkat ke user.
     val simpanResto: (Int) -> Unit = { id ->
         val jadiTersimpan = Tersimpan.alihkan(id)
@@ -287,6 +288,7 @@ fun AppNavigation(
                         restos = daftar,
                         selected = terpilih,
                         onSelect = { terpilih = it },
+                        onBukaResto = bukaDetail,
                     )
                 }
             }
@@ -322,7 +324,7 @@ fun AppNavigation(
                 restoId = restoId,
                 onBack = { navController.popBackStack() },
                 onNavigate = { tujuan -> if (tujuan == "map") pindahKe("map") },
-                onBagikan = { nama -> Bagikan.kirim(context, nama, restoId) },
+                onBagikan = { detail -> Bagikan.kirim(context, detail) },
                 tersimpan = Tersimpan.berisi(restoId),
                 onBookmark = {
                     val jadi = Tersimpan.alihkan(restoId)

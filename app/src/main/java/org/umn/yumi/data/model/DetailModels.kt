@@ -25,6 +25,8 @@ data class RestoDetailData(
     val priceMin: Int? = null,
     val priceMax: Int? = null,
     val phone: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
 ) {
     /** Kolom `viewers` di database masih 0 untuk sebagian resto. */
     val penonton: String

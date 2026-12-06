@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 import org.umn.yumi.R
 import org.umn.yumi.ui.theme.YumiTheme
 
-private val OpeningBg = Color(0xFFFDF8FF)
+private val OpeningBg = Color(0xFFFFFFFF)
 private val PrimaryOrange = Color(0xFFFF6B4A)
 private val DarkRed = Color(0xFFAE3115)
 private val TextDark = Color(0xFF1C1A28)

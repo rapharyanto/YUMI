@@ -94,7 +94,7 @@ private val PfEmas = Color(0xFFFFD700)
 private val PfRating = Color(0xFFF99C10)
 private val PfKrim = Color(0xFFFAEBDB)
 private val PfBayangan = Color(0xFFEDE6D3)
-private val PfBg = Color(0xFFFFFBEA)
+private val PfBg = Color(0xFFFFFFFF)
 private val PfInk = Color(0xFF222222)
 private val PfMuted = Color(0xFF777777)
 private val PfCard = Color.White
@@ -121,9 +121,16 @@ fun ProfileScreen(
 
     val context = LocalContext.current
     val bagikanProfil = {
+        val nama = viewModel.usernameTeks.ifBlank { "Foodie YUMI" }
+        val tersimpan = viewModel.daftarTersimpan.size
+        val ulasan = viewModel.ulasanSaya.size
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "Lihat profil kulinerku di Yumi! 48 resto dikunjungi, 19 review ditulis.")
+            putExtra(Intent.EXTRA_SUBJECT, "Profil Kuliner $nama — YUMI")
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "Lihat profil kuliner $nama di YUMI! $tersimpan resto tersimpan dan $ulasan ulasan ditulis."
+            )
         }
         context.startActivity(Intent.createChooser(intent, "Bagikan profil"))
     }

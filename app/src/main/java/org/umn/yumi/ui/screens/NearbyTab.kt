@@ -68,7 +68,7 @@ fun HomeNearby(
     selectedTab: String = "Nearby",
     onTabSelected: (String) -> Unit = {},
     onRestoClick: (Int) -> Unit = {},
-    onShareClick: (Int, String) -> Unit = { _, _ -> },
+    onShareClick: (Restaurant) -> Unit = {},
     onBookmarkClick: (Int) -> Unit = {},
     onProfilClick: () -> Unit = {},
     viewModel: NearbyViewModel = viewModel(),
@@ -305,73 +305,38 @@ fun HomeNearby(
             contentPadding = PaddingValues(top = 2.dp, bottom = 100.dp)
         ) {
             item {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 0.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 0.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_urut_resto_terdekat),
-                                contentDescription = "Near Icon",
-                                colorFilter = ColorFilter.tint(YumiBlackSubTitle),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Terdekat dari Kamu",
-                                color = YumiBlackSubTitle,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_urut_resto_terdekat),
+                            contentDescription = "Near Icon",
+                            colorFilter = ColorFilter.tint(YumiBlackSubTitle),
+                            modifier = Modifier.size(18.dp)
+                        )
                         Text(
-                            text = "Jarak dihitung akurat berdasarkan lokasi GPS saat ini",
-                            color = YumiTextDark,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
+                            text = "Terdekat dari Kamu",
+                            color = YumiBlackSubTitle,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-
-                    Surface(
-                        shape = RoundedCornerShape(30.dp),
-                        color = Color(0xfffaebdb),
-                        shadowElevation = 1.dp,
-                        modifier = Modifier.clickable { /* action buka peta */ }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_navbar_peta),
-                                contentDescription = "Map",
-                                colorFilter = ColorFilter.tint(Color(0xffae3115)),
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = "Buka Peta",
-                                color = Color(0xffae3115),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Jarak dihitung akurat berdasarkan lokasi GPS saat ini",
+                        color = YumiTextDark,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -394,8 +359,15 @@ fun HomeNearby(
                             onRetry = viewModel::refresh,
                         )
                     }
-                    items(state.fallback) { resto ->
-                        RestoCardBox(resto, viewModel.userLat, viewModel.userLng)
+                    items(daftarResto, key = { it.id }) { resto ->
+                        RestoCardBox(
+                            resto = resto,
+                            userLat = userLat,
+                            userLng = userLng,
+                            onCardClick = { onRestoClick(resto.id) },
+                            onShareClick = { onShareClick(resto) },
+                            onBookmarkClick = { onBookmarkClick(resto.id) },
+                        )
                     }
                 }
 
@@ -422,7 +394,7 @@ fun HomeNearby(
                             userLat = userLat,
                             userLng = userLng,
                             onCardClick = { onRestoClick(resto.id) },
-                            onShareClick = { onShareClick(resto.id, resto.name) },
+                            onShareClick = { onShareClick(resto) },
                             onBookmarkClick = { onBookmarkClick(resto.id) },
                         )
                     }
@@ -531,6 +503,7 @@ fun NearbyRestaurantCardItem(
     Card(
         shape = RoundedCornerShape(25.dp),
         colors = CardDefaults.cardColors(containerColor = YumiCardCream),
+        border = BorderStroke(1.dp, YumiBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -821,6 +794,11 @@ private fun HomeNearbyPreview() {
 @SuppressLint("MissingPermission")
 private fun ambilLokasiGps(context: android.content.Context, onDapat: (Double, Double) -> Unit) {
     val client = LocationServices.getFusedLocationProviderClient(context)
+    // Pakai lastLocation dulu agar urutan jarak langsung akurat tanpa menunggu lama,
+    // lalu perbarui dengan lokasi GPS terbaru saat tersedia.
+    client.lastLocation.addOnSuccessListener { loc ->
+        if (loc != null) onDapat(loc.latitude, loc.longitude)
+    }
     client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
         .addOnSuccessListener { loc ->
             if (loc != null) onDapat(loc.latitude, loc.longitude)

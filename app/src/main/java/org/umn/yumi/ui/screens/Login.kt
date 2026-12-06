@@ -38,7 +38,7 @@ import org.umn.yumi.ui.viewmodel.LoginViewModel
 import org.umn.yumi.ui.theme.YumiTheme
 
 // --- PALET WARNA LOGIN SCREEN ---
-private val LoginBg = Color(0xFFFDF8FF)
+private val LoginBg = Color(0xFFFFFFFF)
 private val PrimaryOrange = Color(0xFFFF6B4A)
 private val DarkRed = Color(0xFFAE3115)
 private val TextDark = Color(0xFF1C1A28)

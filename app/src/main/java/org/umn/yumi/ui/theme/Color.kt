@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 
 // YUMI Brand Colors
 val YumiRed = Color(0xFFA51C1C)
-val YumiCream = Color(0xFFFFFBEB)
+val YumiCream = Color(0xFFFFFFFF)
 
 val Purple40 = Color(0xFF6650a4)
 val PurpleGrey40 = Color(0xFF625b71)
@@ -14,7 +14,7 @@ val Pink40 = Color(0xFF7D5260)
 // Warna Khas YUMI
 
 val PrimaryContainer = Color(0xFFFF6B4A) // Oranye Tombol & Bento Highlight
-val SurfaceBackground = Color(0xFFFDF8FF) // Background Utama
+val SurfaceBackground = Color(0xFFFFFFFF) // Background Utama
 val SurfaceContainerLowest = Color(0xFFFFFFFF) // Card Putih
 val SurfaceContainerLow = Color(0xFFF7F1FF) // Tombol Ungu Muda
 val OnSurface = Color(0xFF1C1A28) // Teks Utama
@@ -24,13 +24,13 @@ val TertiaryFixed = Color(0xFFFFDDB8) // Badge Oranye Muda
 val SecondaryFixed = Color(0xFF6FFBBE) // Badge Hijau Mint
 val SecondaryGreen = Color(0xFF006C49) // Verified Icon Green
 
-val LatarHalaman = Color(0xFFFFFBEA)
+val LatarHalaman = Color(0xFFFFFFFF)
 
 // =====================================================
 // WARNA NETRAL
 // =====================================================
 
-val CardWhite = Color(0xFFFFFEF7)
+val CardWhite = Color(0xFFFFFFFF)
 val TextDark = Color(0xFF302A26)
 val TextGray = Color(0xFF81776D)
 
@@ -64,7 +64,7 @@ val YumiMutedText = Color(0xFF806F63)
 val YumiBorder = Color(0xFFECE3CF)
 
 val YumiRedCream = Color(0xFFFAEBDB)
-val YumiCardCream = Color(0xFFFFF9E8)
+val YumiCardCream = Color(0xFFFFFFFF)
 val YumiTextDark = Color(0xFF59413C)
 val YumiBlackSubTitle = Color(0xFF000000)
 val YumiShadowGrey = Color(0xFFEDE6D5)

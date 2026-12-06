@@ -28,6 +28,8 @@ fun Restaurant.keDetail(userLat: Double, userLng: Double): RestoDetailData =
         priceMin = priceMin,
         priceMax = priceMax,
         phone = phone,
+        lat = lat,
+        lng = lng,
     )
 
 private val HARI = mapOf(

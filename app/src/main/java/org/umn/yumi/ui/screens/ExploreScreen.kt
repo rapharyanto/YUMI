@@ -49,6 +49,7 @@ import org.umn.yumi.R
 import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.ui.components.BottomNavigationBar
 import org.umn.yumi.ui.screens.homepage.LocalRestoImages
+import org.umn.yumi.ui.theme.YumiBorder
 import org.umn.yumi.ui.theme.YumiCardCream
 import org.umn.yumi.ui.theme.YumiCream
 import org.umn.yumi.ui.theme.YumiMutedText
@@ -328,6 +329,7 @@ private fun KartuRestoJelajah(r: Restaurant, onClick: () -> Unit) {
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = YumiCardCream),
+        border = androidx.compose.foundation.BorderStroke(1.dp, YumiBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()

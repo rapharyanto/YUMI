@@ -44,6 +44,7 @@ import org.umn.yumi.ui.icons.BookmarkTerisi
 import org.umn.yumi.ui.screens.HomeNearby
 import org.umn.yumi.ui.theme.*
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.data.repository.Tersimpan
 import org.umn.yumi.ui.viewmodel.ForYouViewModel
 
@@ -126,7 +127,7 @@ fun HomeForYou(
     onRestoClick: (Int) -> Unit = {},
     onSeeAllClick: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
-    onShareClick: (Int, String) -> Unit = { _, _ -> },
+    onShareClick: (Restaurant) -> Unit = {},
     onBookmarkClick: (Int) -> Unit = {},
     onProfilClick: () -> Unit = {},
     viewModel: ForYouViewModel = viewModel(),
@@ -470,7 +471,7 @@ fun HomeForYou(
                             tags = details.tags,
                             isBookmarked = resto != null && Tersimpan.berisi(resto.id),
                             onCardClick = { resto?.let { onRestoClick(it.id) } },
-                            onShareClick = { resto?.let { onShareClick(it.id, it.name) } },
+                            onShareClick = { resto?.let { onShareClick(it) } },
                             onBookmarkClick = { resto?.let { onBookmarkClick(it.id) } }
                         )
                     }
@@ -503,6 +504,7 @@ fun RestaurantCardItem(
     Card(
         shape = RoundedCornerShape(25.dp),
         colors = CardDefaults.cardColors(containerColor = YumiCardCream),
+        border = BorderStroke(1.dp, YumiBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()

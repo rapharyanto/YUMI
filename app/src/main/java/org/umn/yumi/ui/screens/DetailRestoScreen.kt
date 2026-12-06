@@ -57,7 +57,7 @@ import org.umn.yumi.ui.viewmodel.DetailViewModel
 
 private val RestoRed = Color(0xFFA51C1C)
 private val RestoDarkRed = Color(0xFF7D1515)
-private val RestoCream = Color(0xFFFFFBEB)
+private val RestoCream = Color(0xFFFFFFFF)
 private val RestoText = Color(0xFF3D2923)
 private val RestoMuted = Color(0xFF806F63)
 private val RestoBorder = Color(0xFFECE3CF)
@@ -73,7 +73,7 @@ fun DetailRestoScreen(
     restoId: Int,
     onBack: () -> Unit = {},
     onNavigate: (String) -> Unit = {},
-    onBagikan: (String) -> Unit = {},
+    onBagikan: (RestoDetailData) -> Unit = {},
     tersimpan: Boolean = false,
     onBookmark: () -> Unit = {},
     viewModel: DetailViewModel = viewModel(),
@@ -242,7 +242,7 @@ fun DetailRestoScreen(
 
                     RestoHeaderAction(
                         icon = "↗",
-                        onClick = { onBagikan(resto.name) }
+                        onClick = { onBagikan(resto) }
                     )
 
                     Spacer(Modifier.width(8.dp))

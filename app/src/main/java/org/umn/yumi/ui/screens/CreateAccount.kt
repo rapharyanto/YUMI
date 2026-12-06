@@ -42,7 +42,7 @@ import org.umn.yumi.ui.viewmodel.RegisterViewModel
 import org.umn.yumi.ui.theme.YumiTheme
 
 // --- PALET WARNA DIKUNCI SELALU CERAH & TEKS HITAM ---
-private val BgSurface = Color(0xFFFDF8FF)
+private val BgSurface = Color(0xFFFFFFFF)
 private val SurfaceContainerLowest = Color(0xFFFFFFFF)
 private val SurfaceContainerLow = Color(0xFFF7F1FF)
 private val SurfaceContainer = Color(0xFFF1EBFF)

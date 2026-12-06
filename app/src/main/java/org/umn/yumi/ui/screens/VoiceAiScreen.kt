@@ -102,7 +102,7 @@ import kotlin.math.roundToInt
  * Disimpan lokal supaya layar ini tidak mengubah tema layar lain.
  */
 private object V {
-    val bg = Color(0xFFFDF8FF)
+    val bg = Color(0xFFFFFFFF)
     val red = Color(0xFFAE3115)
     val orange = Color(0xFFFF6B4A)
     val green = Color(0xFF006C49)
