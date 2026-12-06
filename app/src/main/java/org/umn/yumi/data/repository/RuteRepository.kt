@@ -352,6 +352,23 @@ internal fun dekodePolyline6(teks: String): List<GeoPoint> {
 }
 
 /**
+ * Arah mata angin (derajat, 0 = utara, 90 = timur) dari titik 1 ke titik 2.
+ *
+ * Dipakai untuk memutar peta FASE 2 supaya arah yang sedang ditempuh selalu
+ * menghadap ke atas — persis seperti mode navigasi Google Maps.
+ */
+internal fun hitungBearing(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Float {
+    val p1 = Math.toRadians(lat1)
+    val p2 = Math.toRadians(lat2)
+    val dLng = Math.toRadians(lng2 - lng1)
+    val y = kotlin.math.sin(dLng) * kotlin.math.cos(p2)
+    val x = kotlin.math.cos(p1) * kotlin.math.sin(p2) -
+        kotlin.math.sin(p1) * kotlin.math.cos(p2) * kotlin.math.cos(dLng)
+    val derajat = Math.toDegrees(kotlin.math.atan2(y, x))
+    return ((derajat + 360.0) % 360.0).toFloat()
+}
+
+/**
  * Koreksi waktu tempuh untuk jalur OSRM.
  *
  * Motor idealnya lewat Valhalla `motor_scooter` yang punya profil sendiri.

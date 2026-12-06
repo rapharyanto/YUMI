@@ -6,13 +6,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.hardware.Sensor
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
@@ -41,9 +39,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RoundaboutRight
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Straight
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Storefront
@@ -66,7 +62,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,11 +70,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -100,10 +98,10 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import org.umn.yumi.data.model.Restaurant
 import org.umn.yumi.data.model.TransportMode
+import org.umn.yumi.data.repository.Arahan
 import org.umn.yumi.data.repository.JenisManuver
 import org.umn.yumi.data.repository.SuaraNavigasi
 import org.umn.yumi.data.repository.formatJarakUcapan
-import org.umn.yumi.data.repository.susunInstruksi
 import org.umn.yumi.ui.viewmodel.MapLocationViewModel
 
 // ---------------------------------------------------------------- palet warna
@@ -118,6 +116,23 @@ private val SurfaceContainerHigh = Color(0xFFEBE5F9)
 private val OnSurfaceVariant = Color(0xFF59413C)
 private val OnSurfaceText = Color(0xFF1C1A28)
 private val TertiaryContainer = Color(0xFFD78900)
+
+// Palet khusus FASE 2 (layar navigasi) — diambil langsung dari CSS desain.
+private val CoralUtama = Color(0xFFFF6B4A) // kartu instruksi
+private val CoralTua = Color(0xFFAE3115) // strip mode
+private val HijauEta = Color(0xFF006C49) // angka ETA
+private val MerahAkhiri = Color(0xFF93000A) // teks tombol Akhiri
+private val MerahAkhiriBg = Color(0xFFFFDAD6) // latar tombol Akhiri
+private val AbuPeta = Color(0xFFEDE7DF) // latar peta / fallback tile
+
+// Pengaturan POV 3D layar navigasi (FASE 2). Ubah angka di sini kalau mau
+// peta lebih/kurang miring — tidak perlu sentuh kode lain.
+private const val POV_MIRING = 40f // derajat kemiringan peta
+private const val POV_JARAK_KAMERA = 2.2f // kelipatan tinggi layar (makin besar = makin landai)
+private const val POV_SKALA_X = 1.40f // pelebaran supaya tetap penuh
+private const val POV_SKALA_Y = 2.40f // pemanjangan ke atas (dikoreksi perspektif)
+private const val POV_PIVOT_Y = 0.80f // titik putar: dekat posisi user
+private const val POV_OFFSET_METER = 420.0 // pusat kamera digeser ke depan (m)
 
 /**
  * Halaman Peta / rute.
@@ -144,27 +159,50 @@ fun MapLocationScreen(
     // Posisi GPS -> ViewModel (memicu hitung rute + nama kecamatan).
     LaunchedEffect(posisi.lat, posisi.lng, posisi.dariGps) {
         if (posisi.dariGps || viewModel.latUser == 0.0) {
-            viewModel.perbaruiPosisi(posisi.lat, posisi.lng, posisi.dariGps)
+            viewModel.perbaruiPosisi(
+                lat = posisi.lat,
+                lng = posisi.lng,
+                dariGpsBaru = posisi.dariGps,
+                arahGps = posisi.arah,
+                kecepatanMps = posisi.kecepatan,
+                akurasiMeter = posisi.akurasi,
+            )
         }
     }
 
     // Rute baru -> peta perlu di-fit ulang.
     LaunchedEffect(viewModel.rute) { sudahFit = false }
 
-    // Selama navigasi aktif, posisi diikuti terus supaya arahan belokan maju
-    // mengikuti pergerakan user (bukan cuma sekali di awal).
-    LacakPosisiUser(aktif = viewModel.navigasiAktif) { p ->
-        viewModel.perbaruiPosisi(p.lat, p.lng, true)
+    // Sensor arah (rotasi+giroskop) hanya didaftarkan selama navigasi
+    // berjalan — hemat baterai, dan di FASE 1 memang tidak dipakai.
+    val kompas = rememberArahKompas(aktif = viewModel.navigasiAktif)
+    LaunchedEffect(kompas.derajat, kompas.akurasi) {
+        viewModel.perbaruiKompas(kompas.derajat, kompas.akurasi)
     }
 
-    // Bacakan arahan setiap kali belokan berganti (bukan tiap update GPS,
-    // supaya kalimat yang sama tidak diulang terus). Tombol speaker punya
-    // jalurnya sendiri, jadi tidak dobel suara saat dinyalakan.
-    LaunchedEffect(viewModel.indeksArahan, viewModel.pemicuUlang) {
+    // Selama navigasi aktif posisi diikuti lebih rapat (1 detik) supaya panah
+    // dan angka jarak bergerak mulus seperti aplikasi navigasi sungguhan.
+    LacakPosisiUser(
+        aktif = viewModel.navigasiAktif,
+        intervalMs = 1_000L,
+    ) { p ->
+        viewModel.perbaruiPosisi(
+            lat = p.lat,
+            lng = p.lng,
+            dariGpsBaru = true,
+            arahGps = p.arah,
+            kecepatanMps = p.kecepatan,
+            akurasiMeter = p.akurasi,
+        )
+    }
+
+    // Suara: ViewModel sudah memutuskan kalimat mana yang layak diucapkan
+    // (ambang 600 m / 250 m / 100 m / "sekarang"), jadi layar tinggal memutar.
+    LaunchedEffect(viewModel.suaraPemicu) {
+        if (viewModel.suaraPemicu == 0) return@LaunchedEffect
         if (!viewModel.suaraAktif) return@LaunchedEffect
-        val arahan = viewModel.arahanSekarang ?: return@LaunchedEffect
-        val kalimat = susunInstruksi(arahan.jenis, arahan.namaJalan, viewModel.jarakKeArahan)
-        suara.ucapkan(kalimat, ulangi = viewModel.pemicuUlang > 0)
+        val kalimat = viewModel.suaraTeks ?: return@LaunchedEffect
+        suara.ucapkan(kalimat, ulangi = true)
     }
 
     DisposableEffect(Unit) {
@@ -179,14 +217,11 @@ fun MapLocationScreen(
             Toast.LENGTH_SHORT,
         ).show()
         if (aktif) {
-            val arahan = viewModel.arahanSekarang
+            // Saat navigasi berjalan, yang diulang adalah instruksi yang
+            // SEDANG berlaku — bukan belokan pertama rute.
+            val kalimat = viewModel.instruksiSekarang()
             scope.launch {
-                if (arahan != null) {
-                    suara.ucapkan(
-                        susunInstruksi(arahan.jenis, arahan.namaJalan, viewModel.jarakKeArahan),
-                        ulangi = true,
-                    )
-                }
+                if (kalimat != null) suara.ucapkan(kalimat, ulangi = true)
             }
         } else {
             suara.hentikan()
@@ -196,12 +231,77 @@ fun MapLocationScreen(
     val resto = viewModel.resto
 
     Surface(color = SurfaceBackground, modifier = Modifier.fillMaxSize()) {
+        // FASE 2: begitu tombol "Mulai Navigasi" ditekan, halaman langsung
+        // berganti ke HUD navigasi penuh (peta + kartu instruksi + panel ETA).
+        if (viewModel.navigasiAktif) {
+            NavigasiHud(
+                resto = resto,
+                mode = viewModel.mode,
+                kemajuan = viewModel.kemajuan,
+                belokan = viewModel.belokan,
+                titikRute = viewModel.rute?.titik.orEmpty(),
+                titikDilalui = viewModel.titikDilalui,
+                titikTersisa = viewModel.titikTersisa,
+                latUser = viewModel.latUser,
+                lngUser = viewModel.lngUser,
+                heading = viewModel.heading,
+                sumberArah = viewModel.sumberArah,
+                kompasAkurasi = viewModel.kompasAkurasi,
+                kecepatan = viewModel.kecepatan,
+                akurasiGps = viewModel.akurasiGps,
+                suaraAktif = viewModel.suaraAktif,
+                sedangRuteUlang = viewModel.sedangRuteUlang,
+                onToggleSuara = { aturSuara(!viewModel.suaraAktif) },
+                onAkhiri = {
+                    // 1) Pindah ke FASE 1 dulu — UI langsung merespons.
+                    viewModel.hentikanNavigasi()
+                    // 2) Audio dimatikan setelah layar berganti supaya tidak
+                    //    ada pekerjaan berat di dalam onClick.
+                    scope.launch {
+                        withFrameNanos { }
+                        runCatching { suara.hentikan() }
+                    }
+                },
+            )
+        } else {
         Column(modifier = Modifier.fillMaxSize()) {
             HeaderRute(lokasi = viewModel.labelLokasi, onBack = onNavigateBack)
+
+            // Peta dipisah dari area scroll. Cubit dua jari di atas peta hanya
+            // meng-zoom peta — halaman tidak ikut tergeser dan zoom tidak
+            // tersendat. Scroll (satu jari) tetap jalan di daftar kartu bawah.
+            PetaRute(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(320.dp),
+                titikRute = viewModel.rute?.titik.orEmpty(),
+                latUser = viewModel.latUser,
+                lngUser = viewModel.lngUser,
+                latResto = resto?.lat,
+                lngResto = resto?.lng,
+                namaResto = resto?.name,
+                namaJalanBerikut = viewModel.arahanSekarang?.namaJalan,
+                sudahFit = sudahFit,
+                onPetaSiap = { peta = it },
+                onSudahFit = { sudahFit = true },
+                onPusatkan = {
+                    peta?.controller?.animateTo(GeoPoint(viewModel.latUser, viewModel.lngUser))
+                },
+                onLihatRute = {
+                    val titik = viewModel.rute?.titik.orEmpty()
+                    if (titik.size >= 2) {
+                        peta?.zoomToBoundingBox(BoundingBox.fromGeoPoints(titik), true, 90)
+                    }
+                },
+            )
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // Scroll hanya untuk SATU jari. Gerakan dua jari (cubit
+                    // untuk zoom peta) tidak ikut menggeser halaman.
+                    .scrollSatuJari()
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -218,33 +318,6 @@ fun MapLocationScreen(
                     navigasiAktif = viewModel.navigasiAktif,
                     onToggleSuara = { aturSuara(!viewModel.suaraAktif) },
                     onPilihMode = viewModel::pilihMode,
-                )
-
-                PetaRute(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp),
-                    titikRute = viewModel.rute?.titik.orEmpty(),
-                    latUser = viewModel.latUser,
-                    lngUser = viewModel.lngUser,
-                    latResto = resto?.lat,
-                    lngResto = resto?.lng,
-                    namaResto = resto?.name,
-                    namaJalanBerikut = viewModel.arahanSekarang?.namaJalan,
-                    sudahFit = sudahFit,
-                    onPetaSiap = { peta = it },
-                    onSudahFit = { sudahFit = true },
-                    onPusatkan = {
-                        peta?.controller?.animateTo(GeoPoint(viewModel.latUser, viewModel.lngUser))
-                    },
-                    onLihatRute = {
-                        val titik = viewModel.rute?.titik.orEmpty()
-                        if (titik.size >= 2) {
-                            peta?.zoomToBoundingBox(BoundingBox.fromGeoPoints(titik), true, 90)
-                        }
-                    },
-                    onZoomIn = { peta?.controller?.zoomIn() },
-                    onZoomOut = { peta?.controller?.zoomOut() },
                 )
 
                 Column(
@@ -283,6 +356,7 @@ fun MapLocationScreen(
                 }
             }
         }
+        }
 
         if (viewModel.tiba) {
             ModalTiba(
@@ -292,6 +366,10 @@ fun MapLocationScreen(
         }
     }
 }
+
+// =====================================================================
+// FASE 2 — layar navigasi penuh (HUD)
+// =====================================================================
 
 // ------------------------------------------------------------------- header
 @Composable
@@ -505,7 +583,7 @@ private fun KartuTujuan(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TombolMode(
-                    judul = "Jalan Kaki",
+                    judul = "Pejalan Kaki",
                     waktu = etaJalanKaki,
                     ikon = Icons.Default.DirectionsWalk,
                     terpilih = mode == TransportMode.WALK,
@@ -595,10 +673,20 @@ private fun PetaRute(
     onSudahFit: () -> Unit,
     onPusatkan: () -> Unit,
     onLihatRute: () -> Unit,
-    onZoomIn: () -> Unit,
-    onZoomOut: () -> Unit,
 ) {
     val context = LocalContext.current
+    var petaLokal by remember { mutableStateOf<MapView?>(null) }
+
+    // Saat layar ini ditutup, peta cukup di-pause (berhenti menggambar &
+    // memuat tile). onDetach() sengaja TIDAK dipakai: setelah onDetach()
+    // MapView tidak boleh dipakai lagi dan repository-nya null, sehingga
+    // update yang telat jalan bikin crash NullPointerException.
+    DisposableEffect(petaLokal) {
+        val peta = petaLokal
+        onDispose {
+            peta?.let { p -> runCatching { p.onPause() } }
+        }
+    }
 
     // clipToBounds WAJIB di sini: MapView osmdroid menggambar ulang di luar
     // batasnya saat di-zoom / invalidate. Tanpa ini, peta menimpa kartu mode
@@ -613,67 +701,79 @@ private fun PetaRute(
                 MapView(ctx).apply {
                     setTileSource(TileSourceFactory.MAPNIK)
                     setMultiTouchControls(true)
-                    // Tombol zoom bawaan osmdroid dimatikan; kita pakai tombol
-                    // sendiri di kiri bawah supaya posisinya pasti & seragam.
+                    // Tidak ada tombol +/− sama sekali: zoom cukup dengan cubit
+                    // dua jari (pinch) seperti Google Maps.
                     setBuiltInZoomControls(false)
                     controller.setZoom(15.5)
                     controller.setCenter(
                         if (latUser != 0.0) GeoPoint(latUser, lngUser)
                         else GeoPoint(-6.2562, 106.6186)
                     )
+                    petaLokal = this
                     onPetaSiap(this)
                 }
             },
-            update = { peta ->
-                peta.overlays.clear()
-
-                // 1) Garis rute: casing putih + garis merah di atasnya,
-                //    supaya terbaca jelas di atas peta OSM.
-                if (titikRute.size >= 2) {
-                    peta.overlays.add(Polyline().apply {
-                        setPoints(titikRute)
-                        outlinePaint.color = android.graphics.Color.WHITE
-                        outlinePaint.strokeWidth = 20f
-                        outlinePaint.strokeCap = Paint.Cap.ROUND
-                    })
-                    peta.overlays.add(Polyline().apply {
-                        setPoints(titikRute)
-                        outlinePaint.color = android.graphics.Color.parseColor("#AE3115")
-                        outlinePaint.strokeWidth = 11f
-                        outlinePaint.strokeCap = Paint.Cap.ROUND
-                    })
-                }
-
-                // 2) Titik user
-                if (latUser != 0.0) {
-                    peta.overlays.add(Marker(peta).apply {
-                        position = GeoPoint(latUser, lngUser)
-                        title = "Posisi kamu"
-                        icon = titikUser(context)
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                    })
-                }
-
-                // 3) Titik resto tujuan
-                if (latResto != null && lngResto != null) {
-                    peta.overlays.add(Marker(peta).apply {
-                        position = GeoPoint(latResto, lngResto)
-                        title = namaResto ?: "Tujuan"
-                        snippet = "Tujuan rute"
-                        icon = titikTujuan(context)
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                    })
-                }
-
-                // 4) Fit kamera sekali per rute
-                if (!sudahFit && titikRute.size >= 2) {
-                    peta.zoomToBoundingBox(BoundingBox.fromGeoPoints(titikRute), true, 90)
-                    onSudahFit()
-                }
-
-                peta.invalidate()
-            },
+            // Sengaja kosong: semua penggambaran overlay dipindah ke
+            // LaunchedEffect di bawah (lihat alasannya di komentar sana).
+            update = { },
         )
+
+        // Overlay & kamera diurus di fase composition, BUKAN di update block.
+        //
+        // update block dijalankan Compose saat fase LAYOUT. Kalau di dalamnya
+        // kita memanggil overlays.clear() + Marker() + invalidate(), MapView
+        // minta layout ulang → update block jalan lagi → berulang tanpa
+        // henti. Itulah penyebab "YUMI is not responding" (main thread 100%).
+        LaunchedEffect(petaLokal, titikRute, latUser, lngUser, latResto, lngResto, sudahFit) {
+            val peta = petaLokal ?: return@LaunchedEffect
+            peta.overlays.clear()
+
+            // 1) Garis rute: casing putih + garis merah di atasnya,
+            //    supaya terbaca jelas di atas peta OSM.
+            if (titikRute.size >= 2) {
+                peta.overlays.add(Polyline().apply {
+                    setPoints(titikRute)
+                    outlinePaint.color = android.graphics.Color.WHITE
+                    outlinePaint.strokeWidth = 20f
+                    outlinePaint.strokeCap = Paint.Cap.ROUND
+                })
+                peta.overlays.add(Polyline().apply {
+                    setPoints(titikRute)
+                    outlinePaint.color = android.graphics.Color.parseColor("#AE3115")
+                    outlinePaint.strokeWidth = 11f
+                    outlinePaint.strokeCap = Paint.Cap.ROUND
+                })
+            }
+
+            // 2) Titik user
+            if (latUser != 0.0) {
+                peta.overlays.add(Marker(peta).apply {
+                    position = GeoPoint(latUser, lngUser)
+                    title = "Posisi kamu"
+                    icon = titikUser(context)
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                })
+            }
+
+            // 3) Titik resto tujuan
+            if (latResto != null && lngResto != null) {
+                peta.overlays.add(Marker(peta).apply {
+                    position = GeoPoint(latResto, lngResto)
+                    title = namaResto ?: "Tujuan"
+                    snippet = "Tujuan rute"
+                    icon = titikTujuan(context)
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                })
+            }
+
+            // 4) Fit kamera sekali per rute
+            if (!sudahFit && titikRute.size >= 2) {
+                peta.zoomToBoundingBox(BoundingBox.fromGeoPoints(titikRute), true, 90)
+                onSudahFit()
+            }
+
+            peta.invalidate()
+        }
 
         // Label jalan yang sedang dilewati
         namaJalanBerikut?.takeIf { it.isNotBlank() }?.let { jalan ->
@@ -705,35 +805,6 @@ private fun PetaRute(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-        }
-
-        // Tombol zoom (+ / −) — kolom vertikal di kiri bawah peta.
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = Color.White,
-            shadowElevation = 3.dp,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 12.dp, bottom = 16.dp),
-        ) {
-            Column {
-                KotakZoom(
-                    ikon = Icons.Default.Add,
-                    deskripsi = "Perbesar peta",
-                    onClick = onZoomIn,
-                )
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(1.dp)
-                        .background(SurfaceContainerHigh)
-                )
-                KotakZoom(
-                    ikon = Icons.Default.Remove,
-                    deskripsi = "Perkecil peta",
-                    onClick = onZoomOut,
-                )
             }
         }
 
@@ -780,29 +851,29 @@ private fun PetaRute(
     }
 }
 
-/** Satu kotak tombol zoom di dalam kolom vertikal kiri bawah peta. */
-@Composable
-private fun KotakZoom(ikon: ImageVector, deskripsi: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = ikon,
-            contentDescription = deskripsi,
-            tint = OnSurfaceText,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
 /** Titik biru-hijau bertanda posisi user. */
 private fun titikUser(context: Context): Drawable = lingkaran(context, "#006C49", 9f)
 
 /** Titik merah bertanda resto tujuan. */
 private fun titikTujuan(context: Context): Drawable = lingkaran(context, "#AE3115", 10f)
+
+/**
+ * Membuat area scroll hanya menerima geseran SATU jari.
+ *
+ * Tanpa ini, cubit dua jari di atas peta ikut terbaca sebagai geseran halaman
+ * sehingga zoom peta jadi tersendat. Semua event dengan 2+ jari dimatikan
+ * sebelum sempat dipakai oleh [androidx.compose.foundation.verticalScroll].
+ */
+private fun Modifier.scrollSatuJari(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.size > 1) {
+                event.changes.forEach { it.consume() }
+            }
+        }
+    }
+}
 
 private fun lingkaran(context: Context, warna: String, radiusDp: Float): Drawable {
     val kerapatan = context.resources.displayMetrics.density
@@ -904,7 +975,7 @@ private fun KartuManuver(
 }
 
 /** Ikon panah sesuai jenis belokan dari OSRM. */
-private fun ikonManuver(jenis: JenisManuver?): ImageVector = when (jenis) {
+internal fun ikonManuver(jenis: JenisManuver?): ImageVector = when (jenis) {
     JenisManuver.BELOK_KANAN -> Icons.Default.TurnRight
     JenisManuver.BELOK_KIRI -> Icons.Default.TurnLeft
     JenisManuver.AGAK_KANAN -> Icons.Default.TurnSlightRight
@@ -919,7 +990,7 @@ private fun ikonManuver(jenis: JenisManuver?): ImageVector = when (jenis) {
 }
 
 /** Judul pendek untuk kartu manuver (tanpa angka jarak). */
-private fun teksManuver(jenis: JenisManuver?, namaJalan: String?): String {
+internal fun teksManuver(jenis: JenisManuver?, namaJalan: String?): String {
     val ke = if (!namaJalan.isNullOrBlank()) " ke $namaJalan" else ""
     return when (jenis) {
         JenisManuver.BELOK_KANAN -> "Belok kanan$ke"

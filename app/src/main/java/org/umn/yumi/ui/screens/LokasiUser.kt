@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,11 +31,21 @@ import org.umn.yumi.data.model.ReferensiLokasi
  *
  * [dariGps] = false berarti GPS belum memberi hasil (izin ditolak / belum ada fix),
  * sehingga aplikasi memakai titik acuan UMN sebagai cadangan supaya layar tetap jalan.
+ *
+ * [arah], [kecepatan], dan [akurasi] hanya terisi kalau datang dari GPS
+ * sungguhan. Ketiganya dipakai layar navigasi FASE 2: arah untuk memutar
+ * peta, kecepatan untuk memutuskan apakah arah GPS masih layak dipercaya.
  */
 data class PosisiUser(
     val lat: Double = ReferensiLokasi.LAT,
     val lng: Double = ReferensiLokasi.LNG,
     val dariGps: Boolean = false,
+    /** Bearing dari GPS (derajat, 0 = utara). Null kalau perangkat tidak memberi. */
+    val arah: Float? = null,
+    /** Kecepatan (m/s) menurut GPS. */
+    val kecepatan: Double = 0.0,
+    /** Akurasi horizontal (meter). Makin kecil makin bagus. */
+    val akurasi: Float = 0f,
 ) {
     val label: String
         get() = if (dariGps) "GPS aktif" else "GPS belum aktif, memakai titik UMN"
@@ -80,30 +91,41 @@ fun rememberPosisiUser(): PosisiUser {
 }
 
 /**
- * Ikuti posisi user secara berkala selama [aktif] — dipakai saat navigasi
- * berjalan supaya arahan belokan ikut maju mengikuti pergerakan.
+ * Ikuti posisi user secara berkala selama [aktif].
+ *
+ * Selama navigasi FASE 2 berjalan, [intervalMs] diturunkan (mis. 1 detik)
+ * supaya panah dan angka jarak ikut bergerak mulus seperti aplikasi
+ * navigasi sungguhan. Di luar navigasi cukup 3 detik supaya baterai awet.
  * Callback otomatis dilepas saat [aktif] jadi false atau layar ditutup.
  */
 @SuppressLint("MissingPermission")
 @Composable
-fun LacakPosisiUser(aktif: Boolean, onPosisi: (PosisiUser) -> Unit) {
+fun LacakPosisiUser(
+    aktif: Boolean,
+    intervalMs: Long = 3_000L,
+    onPosisi: (PosisiUser) -> Unit,
+) {
     val context = LocalContext.current
     val callbackTerbaru by rememberUpdatedState(onPosisi)
 
-    DisposableEffect(aktif, context) {
+    DisposableEffect(aktif, intervalMs, context) {
         if (!aktif || !punyaIzinLokasi(context)) {
             onDispose { }
         } else {
             val client = LocationServices.getFusedLocationProviderClient(context)
             val permintaan = LocationRequest.Builder(
                 Priority.PRIORITY_HIGH_ACCURACY,
-                3_000L,
-            ).setMinUpdateIntervalMillis(2_000L).build()
+                intervalMs,
+            )
+                // Jarak minimum antar update = 0 supaya saat jalan kaki pun
+                // posisi tetap mengalir (default 10 m membuat panah diam saja
+                // padahal user sudah bergerak).
+                .setMinUpdateDistanceMeters(0f)
+                .setMinUpdateIntervalMillis((intervalMs / 2).coerceAtLeast(500L))
+                .build()
             val callback = object : LocationCallback() {
                 override fun onLocationResult(hasil: LocationResult) {
-                    hasil.lastLocation?.let {
-                        callbackTerbaru(PosisiUser(it.latitude, it.longitude, true))
-                    }
+                    hasil.lastLocation?.let { callbackTerbaru(it.kePosisiUser()) }
                 }
             }
             client.requestLocationUpdates(permintaan, callback, Looper.getMainLooper())
@@ -112,18 +134,28 @@ fun LacakPosisiUser(aktif: Boolean, onPosisi: (PosisiUser) -> Unit) {
     }
 }
 
+/** Ubah [Location] Android jadi [PosisiUser] — sekaligus bawa bearing & speed. */
+private fun Location.kePosisiUser(): PosisiUser = PosisiUser(
+    lat = latitude,
+    lng = longitude,
+    dariGps = true,
+    arah = if (hasBearing()) bearing else null,
+    kecepatan = if (hasSpeed()) speed.toDouble() else 0.0,
+    akurasi = if (hasAccuracy()) accuracy else 0f,
+)
+
 @SuppressLint("MissingPermission")
 private fun ambilPosisiSekali(context: Context, onDapat: (PosisiUser) -> Unit) {
     val client = LocationServices.getFusedLocationProviderClient(context)
     client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
         .addOnSuccessListener { loc ->
             if (loc != null) {
-                onDapat(PosisiUser(loc.latitude, loc.longitude, true))
+                onDapat(loc.kePosisiUser())
             } else {
                 // getCurrentLocation bisa null kalau belum ada fix baru; coba lokasi terakhir.
                 client.lastLocation.addOnSuccessListener { terakhir ->
                     if (terakhir != null) {
-                        onDapat(PosisiUser(terakhir.latitude, terakhir.longitude, true))
+                        onDapat(terakhir.kePosisiUser())
                     }
                 }
             }
